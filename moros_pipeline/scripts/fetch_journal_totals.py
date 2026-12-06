@@ -16,11 +16,17 @@ positive (`--all-screened` for every key), with the ISSNs its documents carry an
 title. A key whose documents carry no ISSN is written with `status: "no_issn"` and null counts:
 Europe PMC's search has no NLM-id field, and a title search would count the wrong journal.
 
-**Counts.** Per journal, one `(ISSN:"a" OR ISSN:"b") AND <cutoff>` hitCount (ISSN matches print and
-electronic alike, verified live 2026-12-06), then one per `PUB_YEAR` bucket (`pre` = before 2000,
-then 2000 .. cutoff year + 1). The buckets must sum to the total within SUM_TOLERANCE; a journal that
-does not is refused and re-asked on the next run, never written short (the 2026-09-03 lesson:
-compare with Europe PMC's own count, do not trust a run that "finished").
+**Counts.** Per journal, the query `(ISSN:"a" OR ISSN:"b") AND <cutoff>` (ISSN matches print and
+electronic alike, verified live 2026-12-06). Its hitCount is the total. The year buckets are `pre`
+(before 2000), then 2000 .. cutoff year + 1, filled in one of two ways:
+- **Paged:** a journal of at most PAGE_MAX_TOTAL records is paged through, PAGE_SIZE at a time, and
+  each record's `pubYear` is tallied. The first page carries the hitCount.
+- **Per bucket:** a larger journal gets one `PUB_YEAR` hitCount per bucket.
+A page and a count call cost about the same, measured 2026-12-06 at 6-16 s each with Europe PMC under
+load, and the median journal has ~2,400 records: ~3 calls instead of 30.
+Either way the buckets must sum to the total within SUM_TOLERANCE. A journal that does not is refused
+and re-asked on the next run, never written short (the 2026-09-03 lesson: compare with Europe PMC's
+own count, do not trust a run that "finished").
 
 Resumable: one JSON line per journal in `output/journal_totals_<pdate>_<idate>.jsonl`; keys already
 there are skipped, so re-running the same command retries only what failed. A new cutoff is a new
@@ -54,7 +60,7 @@ from moros_client import LONG_MAX_TIME_MS, Moros
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "mongo_landscape_export" / "scripts"))
 from journal_totals_schema import (  # noqa: E402
-    JOURNAL_TOTALS_COLLECTION, PRE_BUCKET, STATUS_NO_ISSN, STATUS_OK, year_buckets,
+    FIRST_YEAR, JOURNAL_TOTALS_COLLECTION, PRE_BUCKET, STATUS_NO_ISSN, STATUS_OK, year_buckets,
 )
 from schema import SCHEMA_VERSION  # noqa: E402
 
@@ -74,6 +80,9 @@ SUM_SLACK = 2
 MAX_ISSNS = 8
 DEFAULT_MAX_WORKERS = 48
 REQUEST_TIMEOUT = 180  # a PUB_YEAR count over Nature's 143k records took over a minute, measured
+PAGE_SIZE = 1000
+# Paging stays cheaper than the 30 bucket calls up to here (25 pages).
+PAGE_MAX_TOTAL = 25_000
 
 
 # -- the cutoff ---------------------------------------------------------------------------------
@@ -191,13 +200,54 @@ def epmc_count(session, query: str) -> int:
     return int(resp.json().get("hitCount", 0))
 
 
+def epmc_pub_years(session, query: str, max_total: int) -> tuple[int, list[str] | None, int]:
+    """(hitCount, every record's pubYear, calls), paging with a cursor. When hitCount exceeds
+    max_total the paging stops after the first page and the years are None."""
+    cursor, years, calls, total = "*", [], 0, 0
+    while True:
+        resp = session.get(EPMC_SEARCH_URL, params={
+            "query": query, "pageSize": PAGE_SIZE, "format": "json", "resultType": "lite",
+            "cursorMark": cursor}, timeout=REQUEST_TIMEOUT)
+        resp.raise_for_status()
+        body = resp.json()
+        calls += 1
+        if calls == 1:
+            total = int(body.get("hitCount", 0))
+            if total > max_total:
+                return total, None, calls
+        results = body.get("resultList", {}).get("result", [])
+        years.extend(str(r.get("pubYear") or "") for r in results)
+        nxt = body.get("nextCursorMark")
+        if not results or not nxt or nxt == cursor or len(years) >= total:
+            return total, years, calls
+        cursor = nxt
+
+
+def tally_years(years: list[str], buckets: list[str]) -> dict[str, int]:
+    """Records per bucket. A missing or out-of-range year is left out, as a PUB_YEAR count would;
+    the sum check then catches it if it is more than a stray record."""
+    by_year = {b: 0 for b in buckets}
+    for year in years:
+        if not year.isdigit():
+            continue
+        bucket = PRE_BUCKET if int(year) < FIRST_YEAR else year
+        if bucket in by_year:
+            by_year[bucket] += 1
+    return by_year
+
+
 class SumMismatch(Exception):
     pass
 
 
+Pager = Callable[[str, int], "tuple[int, list[str] | None, int]"]
+
+
 def count_journal(count: Callable[[str], int], row: dict[str, Any], as_of: dict[str, str],
-                  fetched_at: str) -> tuple[dict[str, Any], int]:
-    """One JournalTotals document for one key, and the number of Europe PMC calls it took."""
+                  fetched_at: str, pager: Pager | None = None) -> tuple[dict[str, Any], int]:
+    """One JournalTotals document for one key, and the number of Europe PMC calls it took. With
+    `pager`, a journal of at most PAGE_MAX_TOTAL records is paged and tallied instead of counted
+    bucket by bucket."""
     doc: dict[str, Any] = {
         "_id": row["key"], "key": row["key"], "nlmid": row.get("nlmid"),
         "issns": list(row["issns"]), "title": row.get("title"),
@@ -207,11 +257,19 @@ def count_journal(count: Callable[[str], int], row: dict[str, Any], as_of: dict[
     if not row["issns"]:
         return doc, 0
     base = journal_query(row["issns"], as_of)
-    total = count(base)
-    calls = 1
     buckets = year_buckets(int(as_of["pdate_through"][:4]))
+    years = None
+    if pager is not None:
+        total, years, calls = pager(base, PAGE_MAX_TOTAL)
+    else:
+        total, calls = count(base), 1
     if total == 0:
         by_year = {b: 0 for b in buckets}
+    elif years is not None:
+        by_year = tally_years(years, buckets)
+        parts = sum(by_year.values())
+        if abs(parts - total) > max(SUM_SLACK, total * SUM_TOLERANCE):
+            raise SumMismatch(f"{row['key']}: paged years sum to {parts:,}, total is {total:,}")
     else:
         by_year = {}
         for bucket in buckets:
@@ -308,7 +366,8 @@ def run(args: argparse.Namespace) -> None:
     with output.open("a", encoding="utf-8") as sink, \
             ThreadPoolExecutor(max_workers=args.max_workers) as pool:
         futures = {pool.submit(count_journal, lambda q: epmc_count(session, q), k, as_of,
-                               fetched_at): k for k in todo}
+                               fetched_at, lambda q, m: epmc_pub_years(session, q, m)): k
+                   for k in todo}
         for future in tqdm(as_completed(futures), total=len(futures), desc="journals", unit="journal"):
             key = futures[future]["key"]
             try:

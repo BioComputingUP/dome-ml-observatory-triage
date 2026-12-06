@@ -131,6 +131,71 @@ def test_a_journal_with_nothing_indexed_asks_once():
     assert calls == 1 and doc["total"] == 0 and set(doc["by_year"].values()) == {0}
 
 
+def _pager(total, years):
+    def pager(query, max_total):
+        if total > max_total:
+            return total, None, 1
+        return total, list(years), max(1, -(-len(years) // fjt.PAGE_SIZE))
+    return pager
+
+
+def test_a_small_journal_is_paged_and_its_years_tallied():
+    years = ["1998"] * 3 + ["2020"] * 1500 + ["2026"] * 10 + [""]   # a record without a year
+    doc, calls = fjt.count_journal(_counter(0, {}), ROW, AS_OF, "now", _pager(1514, years))
+    assert calls == 2 and doc["total"] == 1514
+    assert doc["by_year"]["pre"] == 3 and doc["by_year"]["2020"] == 1500
+    assert list(doc["by_year"]) == BUCKETS
+    ljt.validate_document(doc, AS_OF)
+
+
+def test_a_paged_journal_that_does_not_add_up_is_refused():
+    with pytest.raises(fjt.SumMismatch):
+        fjt.count_journal(_counter(0, {}), ROW, AS_OF, "now", _pager(5000, ["2020"] * 1000))
+
+
+def test_a_large_journal_falls_back_to_one_count_per_bucket():
+    big = fjt.PAGE_MAX_TOTAL + 1
+    doc, calls = fjt.count_journal(_counter(big, {"2020": big}), ROW, AS_OF, "now",
+                                   _pager(big, []))
+    assert calls == 1 + len(BUCKETS) and doc["by_year"]["2020"] == big
+
+
+class _Resp:
+    def __init__(self, body):
+        self.body = body
+
+    def raise_for_status(self):
+        pass
+
+    def json(self):
+        return self.body
+
+
+class _PagingSession:
+    """Europe PMC's cursor paging over `years`, PAGE_SIZE at a time."""
+    def __init__(self, years):
+        self.years, self.calls = years, []
+
+    def get(self, url, params, timeout):
+        self.calls.append(params)
+        start = 0 if params["cursorMark"] == "*" else int(params["cursorMark"])
+        page = self.years[start:start + params["pageSize"]]
+        return _Resp({"hitCount": len(self.years), "nextCursorMark": str(start + len(page)),
+                      "resultList": {"result": [{"pubYear": y} for y in page]}})
+
+
+def test_the_pager_follows_the_cursor_to_the_last_record():
+    session = _PagingSession(["2020"] * 2500)
+    total, years, calls = fjt.epmc_pub_years(session, "q", fjt.PAGE_MAX_TOTAL)
+    assert (total, len(years), calls) == (2500, 2500, 3)
+    assert session.calls[0]["resultType"] == "lite" and session.calls[0]["cursorMark"] == "*"
+
+
+def test_the_pager_stops_after_one_page_above_the_cap():
+    session = _PagingSession(["2020"] * 2500)
+    assert fjt.epmc_pub_years(session, "q", 2000) == (2500, None, 1)
+
+
 def test_a_key_without_an_issn_is_not_counted_by_title():
     doc, calls = fjt.count_journal(_counter(99, {}), {**ROW, "issns": []}, AS_OF, "now")
     assert calls == 0 and doc["status"] == "no_issn" and doc["total"] is None
