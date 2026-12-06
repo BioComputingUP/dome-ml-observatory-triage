@@ -110,6 +110,9 @@ every paid or writing step still stops for a yes.
    `python3 scripts/zenodo_archive.py --check`; if it reports a change, `--no-publish` (exports the
    corpus and the journal totals, copies the schema release and its vocabularies beside them,
    uploads everything into a version draft of the Observatory's record, prints the draft's link).
+   Before asking, read one record of the exported file and compare it with the API's answer for
+   the same id (`/api/records/<id>`): the archive must hold what the API serves and nothing else
+   (`WITHHELD_FIELDS`; AGENTS.md has the case).
    → **Ask:** publish that version (a published version is permanent)? Then
    `--publish-draft <id>`. A record still `restricted` refuses until `--embargo-until` or `--open`
    says what its files should be. Report the new version's DOI.
