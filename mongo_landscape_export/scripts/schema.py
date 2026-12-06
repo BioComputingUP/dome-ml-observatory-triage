@@ -131,7 +131,16 @@ TIER_MODEL_IDS = {"flash": "deepseek-v4-flash", "pro": "deepseek-v4-pro"}
 # 1.9.2 (2026-11-25): vocabulary only. data-resources gains ModelArchive (an ELIXIR Deposition
 # Database), one of the three depositors Europe PMC's /datalinks route lists as external links
 # (build_data_links.deposit_link). migrate_v1_9_2.py moves the stamp only.
-SCHEMA_VERSION = "1.9.2"
+# 1.10.0 (2026-12-06): publication_metadata.journal_ids -- the journal's identifiers as Europe PMC
+# gives them on the record (journalInfo.journal.nlmid / issn / essn / isoabbreviation), and `key`,
+# the stable journal identity the Observatory groups journals by: "nlm:<nlmid>", else
+# "issn:<issn>", else "essn:<essn>". `key` null = never looked up; "" = looked up, Europe PMC named
+# no journal identifier (preprints, most books). Title variants of one journal ("PloS one" /
+# "PLoS One") share a key, and the key is what the JournalTotals collection (each journal's whole
+# Europe PMC output up to the last ingestion point; journal_totals.py) is joined on. Filled by
+# build_incoming_documents.py for new batches and by the metadata pass + `load_fields.py --mode
+# journal_ids` for the existing corpus. Additive -- no existing field changed or removed.
+SCHEMA_VERSION = "1.10.0"
 
 # The three values source.decision_provenance can take. "llm" is every document Step 23a produced;
 # the other two come from canonical_dataset.csv's `label_confidence`. Deliberately a flat
@@ -300,6 +309,45 @@ def _identifiers(row: dict[str, str]) -> dict[str, Any]:
     }
 
 
+JOURNAL_ID_COLUMNS = ("journal_nlmid", "journal_issn", "journal_essn", "journal_iso_abbreviation")
+JOURNAL_KEY_PATTERN = r"^(nlm:[0-9A-Za-z]+|issn:[0-9]{4}-[0-9]{3}[0-9X]|essn:[0-9]{4}-[0-9]{3}[0-9X])$"
+
+
+def journal_key(nlmid: Any, issn: Any, essn: Any) -> str:
+    """The journal's grouping key: "nlm:<nlmid>", else "issn:<ISSN>", else "essn:<ISSN>", else "".
+    THE one rule -- the JournalTotals fetch and the Observatory's Journals page key on exactly this,
+    so a second spelling of it anywhere would split a journal in two."""
+    nlmid = str(nlmid or "").strip()
+    issn = str(issn or "").strip().upper()
+    essn = str(essn or "").strip().upper()
+    if nlmid:
+        return f"nlm:{nlmid}"
+    if issn:
+        return f"issn:{issn}"
+    if essn:
+        return f"essn:{essn}"
+    return ""
+
+
+def journal_ids(row: dict[str, str]) -> dict[str, Any]:
+    """`publication_metadata.journal_ids` (v1.10.0). A row that was looked up
+    (`journal_ids_checked` true) gets its identifiers and a `key`, "" when Europe PMC named none; a
+    row never looked up gets every leaf null -- the same "null means never looked up" convention as
+    the licence and the DOME Registry id."""
+    if (row.get("journal_ids_checked") or "").strip().lower() != "true":
+        return {"key": None, "nlmid": None, "issn": None, "essn": None, "iso_abbreviation": None}
+    nlmid = _none_if_blank(row.get("journal_nlmid"))
+    issn = _none_if_blank((row.get("journal_issn") or "").upper())
+    essn = _none_if_blank((row.get("journal_essn") or "").upper())
+    return {
+        "key": journal_key(nlmid, issn, essn),
+        "nlmid": nlmid,
+        "issn": issn,
+        "essn": essn,
+        "iso_abbreviation": _none_if_blank(row.get("journal_iso_abbreviation")),
+    }
+
+
 def _publication_metadata(row: dict[str, str]) -> dict[str, Any]:
     """`citation_count_updated` / `citation_source` are read with `.get()` on purpose: the citation
     fetch is a separate staging stage (`join_citations.py`), so a document built before that stage
@@ -311,6 +359,8 @@ def _publication_metadata(row: dict[str, str]) -> dict[str, Any]:
         "authors": _none_if_blank(row["authors"]),
         "year": _parse_year(row["year"]),
         "journal": _none_if_blank(row["journal"]),
+        # v1.10.0: the journal's identifiers and the grouping key (journal_ids()).
+        "journal_ids": journal_ids(row),
         # The preprint server's own name as Europe PMC gives it (bookOrReportDetails.publisher);
         # null on journal articles and on preprints the capture pass has not reached (v1.3.0).
         "preprint_server": _none_if_blank(row.get("preprint_server")),

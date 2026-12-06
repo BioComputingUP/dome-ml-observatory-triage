@@ -48,6 +48,9 @@ from moros_write import (
 )
 
 SCHEMA_PY = Path(__file__).resolve().parents[2] / "mongo_landscape_export" / "scripts" / "schema.py"
+import sys  # noqa: E402
+sys.path.insert(0, str(SCHEMA_PY.parent))
+from schema import JOURNAL_KEY_PATTERN  # noqa: E402  -- the key rule lives in schema.py only
 
 
 def authored_schema_version(path: Path = SCHEMA_PY) -> str:
@@ -296,6 +299,28 @@ def verify(moros: Moros, expect_count: int | None) -> tuple[Checks, dict]:
                          "schema_version": {"$in": list(PRE_V1_5_0)}})
     checks.add("no v1.5.0 link keys under an older schema_version", early == 0,
                f"{early:,} documents -- run migrate_v1_5_0.py")
+
+    # -- journal identifiers (v1.10.0) -----------------------------------------
+    #
+    # `key` null = never looked up, "" = looked up and Europe PMC named no journal id (preprints).
+    # Coverage is a note -- a partial backfill is a valid state -- but a key that does not match
+    # schema.JOURNAL_KEY_PATTERN would split or merge journals on the Journals page, so it fails.
+    jid_looked_up = moros.count({"publication_metadata.journal_ids.key": {"$type": "string"}})
+    jid_keyed = moros.count({"publication_metadata.journal_ids.key": {"$nin": [None, ""]}})
+    with_journal = moros.count({"publication_metadata.journal": {"$nin": [None, ""]}})
+    with_journal_keyed = moros.count({"publication_metadata.journal": {"$nin": [None, ""]},
+                                      "publication_metadata.journal_ids.key": {"$nin": [None, ""]}})
+    bad_keys = moros.count({"publication_metadata.journal_ids.key": {
+        "$type": "string", "$ne": "", "$not": re.compile(JOURNAL_KEY_PATTERN)}})
+    facts["journal_ids"] = {"looked_up": jid_looked_up, "keyed": jid_keyed,
+                            "with_journal_title": with_journal,
+                            "with_journal_title_keyed": with_journal_keyed, "malformed": bad_keys}
+    checks.note("journal_ids coverage",
+                f"{jid_looked_up:,} looked up, {jid_keyed:,} with a journal key; "
+                f"{with_journal_keyed:,} of {with_journal:,} documents with a journal title are keyed"
+                + (f" ({with_journal_keyed / with_journal * 100:.2f}%)" if with_journal else ""))
+    checks.add("no malformed journal keys", bad_keys == 0,
+               f"{bad_keys:,} documents carry a journal_ids.key outside {JOURNAL_KEY_PATTERN}")
 
     # -- record_modified (v1.6.0) ----------------------------------------------
     #

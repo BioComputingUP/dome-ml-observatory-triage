@@ -47,6 +47,13 @@ def build_template() -> dict:
             "authors": None,
             "year": None,
             "journal": None,
+            "journal_ids": {
+                "key": None,
+                "nlmid": None,
+                "issn": None,
+                "essn": None,
+                "iso_abbreviation": None,
+            },
             "preprint_server": None,
             "citation_count": None,
             "citation_count_updated": None,

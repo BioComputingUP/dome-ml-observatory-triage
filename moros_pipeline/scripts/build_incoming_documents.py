@@ -33,7 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent
                        / "mongo_landscape_export" / "scripts"))
 from pid import mint_landscape_pid  # noqa: E402  -- see the sys.path note below
 
-from fetch_epmc_metadata import identity_fields, summary_fields  # noqa: E402
+from fetch_epmc_metadata import identity_fields, journal_fields, summary_fields  # noqa: E402
 
 # `pid.py` is imported from mongo_landscape_export/scripts rather than copied. The UUID5 minting
 # rule is the single property that makes every upsert in this project idempotent; a second
@@ -56,6 +56,10 @@ OUTPUT_COLUMNS = [
     "epmc_id", "preprint_server",
     "has_data", "data_links_tags", "accession_types", "db_cross_references",
     "has_tm_accessions", "has_db_xrefs", "has_suppl",
+    # Schema v1.10.0: the journal's identifiers off the same record (schema.py::journal_ids).
+    # `journal_ids_checked` says this record was looked up, so an empty set of ids is written as
+    # "Europe PMC named none" rather than "never looked up".
+    "journal_nlmid", "journal_issn", "journal_essn", "journal_iso_abbreviation", "journal_ids_checked",
 ]
 
 
@@ -102,6 +106,8 @@ def epmc_record_to_row(record: dict) -> dict | None:
         "epmc_id": identity_fields(record)["epmc_id"],
         "preprint_server": identity_fields(record)["preprint_server"],
         **summary_fields(record),
+        **journal_fields(record),
+        "journal_ids_checked": "True",
     }
 
 

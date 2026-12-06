@@ -95,6 +95,12 @@ IDENTIFIER_FIELDS = (
     "identifiers.zenodo",
 )
 
+# v1.10.0: the journal's identifiers and grouping key (schema.py::journal_ids), written by the
+# `journal_ids` mode and set to null by migrate_v1_10_0.
+JOURNAL_IDS_FIELDS = tuple(
+    f"publication_metadata.journal_ids.{f}" for f in ("key", "nlmid", "issn", "essn", "iso_abbreviation")
+)
+
 # v1.6.0: when the record last changed in a field the observatory's metadata exposes -- the
 # datestamp OAI-PMH harvests by (`from`/`until`) and the sitemap's `lastmod`. SafeWriter stamps it
 # itself, for the modes below, on each document whose allowlisted values actually differ from what
@@ -183,6 +189,15 @@ WRITE_MODES: dict[str, frozenset[str]] = {
     "migrate_v1_9_1": frozenset({_SCHEMA_VERSION_PATH}),
     # 1.9.1 -> 1.9.2: the version stamp only (ModelArchive added to the data-resources vocabulary).
     "migrate_v1_9_2": frozenset({_SCHEMA_VERSION_PATH}),
+    # 1.9.2 -> 1.10.0: the version, and every journal_ids leaf null ("never looked up") on every
+    # existing document. Not a stamping mode: an empty new group changes nothing the metadata exposes.
+    "migrate_v1_10_0": frozenset({_SCHEMA_VERSION_PATH, *JOURNAL_IDS_FIELDS}),
+    # The journal-identifier backfill (join_journal_ids.py, off the fetch_epmc_metadata.py pass).
+    # Exactly the five journal_ids leaves: it cannot reach `journal` (the title stays as loaded) or
+    # anything that decides what a record is. Not in STAMPS_RECORD_MODIFIED: neither the Dublin
+    # Core nor the JSON-LD carries a journal identifier today, so the change is no reason for every
+    # harvester to re-fetch 876k records. Add it there in the same change that publishes the ISSN.
+    "journal_ids": frozenset({_SCHEMA_VERSION_PATH, *JOURNAL_IDS_FIELDS}),
     # The full-text refresh (fetch_fulltext.py): Europe PMC's inEPMC / inPMC, the rule the bulk
     # match set this flag by. One leaf. Cannot reach `open_access` or `license` (the `licences`
     # mode's) or anything that decides what a record is. Not in STAMPS_RECORD_MODIFIED: the flag is

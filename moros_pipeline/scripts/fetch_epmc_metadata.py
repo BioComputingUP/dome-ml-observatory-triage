@@ -10,7 +10,9 @@ Per record it captures, from the `resultType=core` search response:
 - `hasData`, `dataLinksTagsList`, `tmAccessionTypeList`, `dbCrossReferenceList`,
   `hasTMAccessionNumbers`, `hasDbCrossReferences`, `hasSuppl` -> the `data_links` summary
   (v1.4.0) and the pre-filters for the link fetches. `hasData` and `dataLinksTagsList` exist only in
-  `core` (verified live, 2026-09-14), which is why this is not a `lite` fetch.
+  `core` (verified live, 2026-09-14), which is why this is not a `lite` fetch;
+- `journalInfo.journal.{nlmid, issn, essn, isoabbreviation}` -> `publication_metadata.journal_ids`
+  (v1.10.0), joined to document ids by `join_journal_ids.py`.
 
 Batching and keys are `fetch_citations.py`'s: up to 300 PMIDs / 120 DOIs / 200 PMCIDs per request,
 three passes, `pmid -> doi -> pmcid`. **Preprints are the exception and the point.** A preprint
@@ -32,7 +34,9 @@ Output: `output/epmc_metadata.csv`, keyed like the citation file (`key_type, key
 `build_data_links.py` joins it to document ids from OUR corpus, never from Europe PMC's echo.
 Resumable: keys already in the file are skipped unless `--max-age-days` says they are stale. A key
 Europe PMC did not return is written as a row with a blank `epmc_id` and `has_data` "N"
-("looked up, nothing"), so it is not re-fetched forever.
+("looked up, nothing"), so it is not re-fetched forever. **An output file written before v1.10.0
+lacks the four journal columns**; appending to it would corrupt it, so the run refuses and asks for
+a new `--output` (the v1.10.0 backfill writes `epmc_metadata_v1_10_0.csv`).
 
     python3 fetch_epmc_metadata.py --input ../output/corpus_keys.csv --limit 3000   # sample + rate
     python3 fetch_epmc_metadata.py --input ../output/corpus_keys.csv               # the corpus
@@ -89,7 +93,10 @@ OUTPUT_COLUMNS = [
     "key_type", "key", "epmc_source", "epmc_id", "pmid", "pmcid", "doi", "preprint_server",
     "has_data", "data_links_tags", "accession_types", "db_cross_references",
     "has_tm_accessions", "has_db_xrefs", "has_suppl", "fetched_at",
+    # v1.10.0, appended last so the column order of the earlier fields never moves.
+    "journal_nlmid", "journal_issn", "journal_essn", "journal_iso_abbreviation",
 ]
+JOURNAL_COLUMNS = ("journal_nlmid", "journal_issn", "journal_essn", "journal_iso_abbreviation")
 
 
 def is_preprint_row(row: dict) -> bool:
@@ -154,6 +161,19 @@ def identity_fields(record: dict) -> dict:
     }
 
 
+def journal_fields(record: dict) -> dict:
+    """The v1.10.0 capture: the journal's identifiers off one `core` search record
+    (`journalInfo.journal`). Shared with `build_incoming_documents.py`, so a new record and a
+    backfilled one are read the same way. ISSNs are upper-cased (a trailing check digit `x`)."""
+    journal = (record.get("journalInfo") or {}).get("journal") or {}
+    return {
+        "journal_nlmid": str(journal.get("nlmid") or "").strip(),
+        "journal_issn": str(journal.get("issn") or "").strip().upper(),
+        "journal_essn": str(journal.get("essn") or "").strip().upper(),
+        "journal_iso_abbreviation": str(journal.get("isoabbreviation") or "").strip(),
+    }
+
+
 def summary_fields(record: dict) -> dict:
     """The data_links summary from one `core` search record (the seven SUMMARY_COLUMNS). A record
     Europe PMC returned without a flag has no data: "N" is the honest answer, and it keeps the
@@ -180,6 +200,7 @@ def record_to_row(key_type: str, key: str, record: dict, fetched_at: str) -> dic
         "doi": record.get("doi") or "",
         **summary_fields(record),
         "fetched_at": fetched_at,
+        **journal_fields(record),
     }
 
 
@@ -383,9 +404,28 @@ def load_already_fetched(output_path: Path, max_age_days: int | None) -> set[tup
     return set(zip(frame["key_type"], frame["key"]))
 
 
+def check_output_header(output_path: Path) -> None:
+    """Refuses to append to a file whose header is not OUTPUT_COLUMNS. `csv.DictWriter` would write
+    rows with more fields than the header names, and every reader of the file (build_data_links.py
+    included) would then misread every later row. A pre-v1.10.0 file is the expected case."""
+    if not output_path.exists() or output_path.stat().st_size == 0:
+        return
+    with output_path.open(newline="", encoding="utf-8", errors="replace") as f:
+        header = next(csv.reader(f), [])
+    if header != OUTPUT_COLUMNS:
+        missing = [c for c in OUTPUT_COLUMNS if c not in header]
+        raise SystemExit(
+            f"refusing to append to {output_path}: its header is not this script's columns "
+            f"(missing {missing}). It was written by an earlier version. Pass a new --output "
+            f"(the v1.10.0 backfill uses epmc_metadata_v1_10_0.csv); never rewrite the old file "
+            f"in place, other steps read it."
+        )
+
+
 def run(input_path: Path, output_path: Path, max_workers: int, limit: int | None,
         max_age_days: int | None, resolve_misses: bool = False) -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
+    check_output_header(output_path)
     targets = load_targets(input_path)
     if resolve_misses:
         pairs = load_misses(output_path, targets)

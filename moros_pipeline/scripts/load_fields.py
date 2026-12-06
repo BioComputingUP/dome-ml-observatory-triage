@@ -10,7 +10,8 @@ which upserts whole *new* documents through `mongoimport`. The split is delibera
   refresh must not blank an `llm_enrichment` group a later enrichment run has populated"). So this
   writes named leaf paths only, checked against `moros_write.WRITE_MODES`.
 
-Six modes (`citations`, `licences`, `preprints`, `data_links`, `identifiers`, `fulltext`). Adding another means adding its
+Seven modes (`citations`, `licences`, `preprints`, `data_links`, `identifiers`, `fulltext`,
+`journal_ids`). Adding another means adding its
 allowlist to `WRITE_MODES` and its row mapper below -- both in a diff someone reads, which is the
 point -- plus a `DEFAULT_INPUTS` entry and a `_coverage` headline field.
 
@@ -37,6 +38,11 @@ whichever the row carries. Same three-step shape as above.
 writes the reserved cross-reference identifiers the row carries -- today `identifiers.dome_registry`.
 Run it after `migrate_v1_5_0.py`.
 
+`journal_ids` reads `output/pid_journal_ids.csv` (from `join_journal_ids.py`, off the v1.10.0
+`fetch_epmc_metadata.py` pass) and writes the five `publication_metadata.journal_ids` leaves, with the
+key minted by `schema.journal_ids` -- the one rule the JournalTotals fetch and the Observatory share.
+Run it after `migrate_v1_10_0.py`.
+
 To undo any run:
     python3 moros_write.py --rollback ../output/rollback/<run_id>.jsonl --confirm
 """
@@ -55,6 +61,9 @@ from moros_client import Moros
 from link_identifiers import malformed_links
 from moros_write import DATA_LINKS_LINK_FIELDS, IDENTIFIER_FIELDS, SafeWriter, new_run_id
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "mongo_landscape_export" / "scripts"))
+from schema import journal_ids  # noqa: E402  -- the journal key rule is schema.py's, never restated
+
 csv.field_size_limit(sys.maxsize)
 
 THIS_DIR = Path(__file__).resolve().parent
@@ -67,6 +76,7 @@ DEFAULT_INPUTS = {
     "data_links": FOLDER_DIR / "output" / "pid_data_links.csv",
     "identifiers": FOLDER_DIR / "output" / "pid_identifiers.csv",
     "fulltext": FOLDER_DIR / "output" / "pid_fulltext.csv",
+    "journal_ids": FOLDER_DIR / "output" / "pid_journal_ids.csv",
 }
 
 
@@ -245,6 +255,19 @@ def fulltext_row_to_update(row: dict[str, str]) -> tuple[str, dict[str, Any]] | 
     return pid, {"source.access.fulltext_available": in_epmc in _TRUE or in_pmc in _TRUE}
 
 
+def journal_ids_row_to_update(row: dict[str, str]) -> tuple[str, dict[str, Any]] | None:
+    """One `pid_journal_ids.csv` row -> `(_id, {leaf_path: value})`.
+
+    Every row in that file is a record Europe PMC answered, so every row is written, all five
+    leaves together: a row with no identifiers becomes `key: ""` ("looked up, none"), never null.
+    A half-written group (a key with no ids behind it) is impossible by construction."""
+    pid = (row.get("pid") or "").strip()
+    if not pid:
+        return None
+    group = journal_ids({**row, "journal_ids_checked": "True"})
+    return pid, {f"publication_metadata.journal_ids.{leaf}": value for leaf, value in group.items()}
+
+
 ROW_MAPPERS = {
     "citations": citation_row_to_update,
     "licences": licence_row_to_update,
@@ -252,6 +275,7 @@ ROW_MAPPERS = {
     "data_links": data_links_row_to_update,
     "identifiers": identifiers_row_to_update,
     "fulltext": fulltext_row_to_update,
+    "journal_ids": journal_ids_row_to_update,
 }
 
 
@@ -386,7 +410,8 @@ def _coverage(moros: Moros, mode: str) -> int:
              "preprints": "identifiers.epmc_id",
              "data_links": "data_links.has_data",
              "identifiers": "identifiers.dome_registry",
-             "fulltext": "source.access.fulltext_available"}[mode]
+             "fulltext": "source.access.fulltext_available",
+             "journal_ids": "publication_metadata.journal_ids.key"}[mode]
     if mode == "fulltext":
         # Never null on any document, so "carries it" says nothing; how many say true does.
         return moros.count({field: True})
