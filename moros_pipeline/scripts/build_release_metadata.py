@@ -4,11 +4,14 @@ the sister repository, which publishes it.
     python3 build_release_metadata.py                      # dry run: prints the document
     python3 build_release_metadata.py --write              # -> <observatory>/metadata/releases/<YYYY-MM>/
     python3 build_release_metadata.py --report ../output/verify_corpus_<run>.report.json --release 2026-09 --write
+    python3 build_release_metadata.py --zenodo-doi 10.5281/zenodo.<version> --write   # after the archive
 
 **In:** the latest `verify_corpus.py` report -- the counts, and the proof every invariant passed --
 the authored `SCHEMA_VERSION`, `prompts/PROMPT_HASHES.json` (the criteria and vocabulary hashes the
 classification and enrichment ran under), the search-space query hash, `CITATION.cff` and this
-repository's commit. Nothing contacts moros: the report is the record of what moros held.
+repository's commit. Nothing contacts moros: the report is the record of what moros held. The
+enrichment provenance is the prompts the report counted on the corpus (`enriched_by_prompt`), not a
+fixed one: all of it was `e1` in 2026-09 and all of it is `e3` since 2026-12.
 
 **Out:** `metadata/releases/<YYYY-MM>/dataset.jsonld` and `metadata/CURRENT` in dome-ml-observatory,
 which serves the file at `/api/catalog` and embeds it on its home and bulk-download pages. One
@@ -20,9 +23,13 @@ Search) read the same file.
 A published month is immutable, like a schema release: an existing month is refused unless
 `--overwrite` is given, which is only for a month not yet committed there.
 
-No Zenodo distribution and no DOI yet. Adding the month's Zenodo version is open
-(dome-ml-observatory#5); until then the corpus is identified by its landing page. See
-docs/release_metadata.md.
+`--zenodo-doi` names the month's archived version (scripts/zenodo_archive.py publishes it), which
+is why this runs AFTER the archive in the refresh cycle: the version DOI does not exist before. The
+published Zenodo record is read (public, no token) and refused unless it is a version of the
+Observatory's record whose own `archive-metadata.json` reports the same record count and schema
+version as the report. The release then carries the DOI and a second distribution, the archived
+file. Without the flag the release names no DOI and is identified by its landing page, as the
+2026-09 release was. See docs/release_metadata.md.
 """
 
 from __future__ import annotations
@@ -32,6 +39,7 @@ import json
 import os
 import re
 import subprocess
+import urllib.request
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -63,6 +71,11 @@ CC_BY_4 = "https://creativecommons.org/licenses/by/4.0/"
 OBSERVATORY_REPO = "https://github.com/BioComputingUP/dome-ml-observatory"
 TRIAGE_REPO = "https://github.com/BioComputingUP/dome-ml-observatory-triage"
 DOME_REGISTRY = "https://registry.dome-ml.org"
+ZENODO = "https://zenodo.org"
+# The Observatory's Zenodo record, every version (scripts/zenodo_archive.py, the bulk-download page).
+ZENODO_CONCEPT_DOI = "10.5281/zenodo.22259905"
+ZENODO_DOI_RE = re.compile(r"^10\.5281/zenodo\.(\d+)$")
+ZENODO_SIDECAR = "archive-metadata.json"
 BIOSCHEMAS_DATASET = "https://bioschemas.org/profiles/Dataset/1.0-RELEASE"
 BIOSCHEMAS_DATACATALOG = "https://bioschemas.org/profiles/DataCatalog/0.3-RELEASE-2019_07_01"
 
@@ -139,6 +152,77 @@ def git_commit(repo: Path = REPO) -> tuple[str, bool]:
     return sha, dirty
 
 
+def enrichment_provenance(facts: dict[str, Any], hashes: dict[str, Any], schema_url: str) -> list[dict[str, Any]]:
+    """One `prov:used` entry per enrichment prompt the corpus carries, read off the report's
+    `enriched_by_prompt` and matched to its section of PROMPT_HASHES.json. A report from before that
+    fact existed is taken as the first prompt, `e1`, which is all there was. A prompt with no
+    recorded hash is refused: the release would name provenance nobody can check."""
+    by_version = {section["prompt_version"]: section for name, section in hashes.items()
+                  if name.startswith("enrichment") and isinstance(section, dict)}
+    counted = facts.get("enriched_by_prompt")
+    if counted is None:
+        counted = {hashes["enrichment"]["prompt_version"]: facts.get("enriched", 0)}
+    used = []
+    for version, n in sorted(counted.items()):
+        if version not in by_version:
+            raise SystemExit(f"{n:,} records are enriched on prompt {version!r}, which PROMPT_HASHES.json "
+                             f"does not record -- run prompts/render_prompts.py and commit it first")
+        used.append({
+            "@type": "CreativeWork",
+            "name": f"DOME Observatory controlled vocabularies (enrichment prompt {version}, {n:,} records)",
+            "url": schema_url,
+            "version": version,
+            "identifier": f"sha256:{by_version[version]['vocab_sha256']}",
+        })
+    return used
+
+
+def read_zenodo_version(doi: str, facts: dict[str, Any], schema_version: str,
+                        fetch=None) -> dict[str, Any]:
+    """The published Zenodo version a release names: its DOI, date and corpus file. Refused unless
+    it is a version of the Observatory's own record and its sidecar describes the corpus the report
+    verified -- the same record count and schema version -- so a release can never point at an
+    archive of something else. `fetch` (url -> parsed JSON) is injectable for the tests."""
+    match = ZENODO_DOI_RE.match(doi)
+    if not match:
+        raise SystemExit(f"--zenodo-doi must look like 10.5281/zenodo.<id>, got {doi!r}")
+    if doi == ZENODO_CONCEPT_DOI:
+        raise SystemExit(f"{doi} is the record's all-versions DOI -- name the version this release archives")
+    if fetch is None:
+        def fetch(url: str) -> Any:
+            request = urllib.request.Request(url, headers={"User-Agent": "dome-observatory-release-metadata"})
+            with urllib.request.urlopen(request, timeout=60) as response:
+                return json.loads(response.read())
+    record_id = match.group(1)
+    record = fetch(f"{ZENODO}/api/records/{record_id}")
+    if record.get("conceptdoi") != ZENODO_CONCEPT_DOI:
+        raise SystemExit(f"{doi} belongs to {record.get('conceptdoi')}, not the Observatory's record "
+                         f"{ZENODO_CONCEPT_DOI}")
+    sidecar = fetch(f"{ZENODO}/api/records/{record_id}/files/{ZENODO_SIDECAR}/content")
+    if sidecar.get("record_count") != facts["total"] or sidecar.get("schema_version") != schema_version:
+        raise SystemExit(
+            f"{doi} archives {sidecar.get('record_count'):,} records at schema {sidecar.get('schema_version')}; "
+            f"the report verified {facts['total']:,} at {schema_version} -- archive this corpus first "
+            f"(scripts/zenodo_archive.py), then name that version")
+    corpus = [f for f in record.get("files") or [] if f["key"].endswith(".jsonl.gz") and "corpus" in f["key"]]
+    if len(corpus) != 1:
+        raise SystemExit(f"{doi} holds {len(corpus)} corpus files, expected one")
+    return {
+        "doi": doi,
+        "concept_doi": ZENODO_CONCEPT_DOI,
+        "published": (record.get("metadata") or {}).get("publication_date"),
+        "file": corpus[0]["key"],
+        "bytes": corpus[0]["size"],
+        "checksum": corpus[0].get("checksum"),
+        "download_url": f"{ZENODO}/records/{record_id}/files/{corpus[0]['key']}?download=1",
+        "other_files": sorted(f["key"] for f in record.get("files") or [] if f is not corpus[0]),
+    }
+
+
+def zenodo_distribution_id(doi: str) -> str:
+    return f"https://doi.org/{doi}#corpus-file"
+
+
 def previous_release(observatory_dir: Path, release: str) -> str | None:
     root = observatory_dir / "metadata" / "releases"
     earlier = sorted(p.name for p in root.glob("*") if p.is_dir() and RELEASE_RE.match(p.name)
@@ -156,8 +240,11 @@ def build_document(
     commit: str,
     people: list[dict[str, Any]],
     previous: str | None = None,
+    zenodo: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """The JSON-LD document, pure: every input is an argument."""
+    """The JSON-LD document, pure: every input is an argument. `zenodo` is what
+    `read_zenodo_version` returns for the month's archived version, or None for a release that
+    names none."""
     if not RELEASE_RE.match(release):
         raise ValueError(f"release must be YYYY-MM, got {release!r}")
     facts = report["facts"]
@@ -248,6 +335,7 @@ def build_document(
             "learning paradigm",
             "model family",
             "model type",
+            "model use",
             "linked research outputs",
         ],
         "creator": creator_refs,
@@ -281,13 +369,7 @@ def build_document(
                     "version": hashes["classification"]["prompt_version"],
                     "identifier": f"sha256:{hashes['classification']['criteria_sha256']}",
                 },
-                {
-                    "@type": "CreativeWork",
-                    "name": "DOME Observatory controlled vocabularies (enrichment prompt)",
-                    "url": schema_url,
-                    "version": hashes["enrichment"]["prompt_version"],
-                    "identifier": f"sha256:{hashes['enrichment']['vocab_sha256']}",
-                },
+                *enrichment_provenance(facts, hashes, schema_url),
                 {
                     "@type": "CreativeWork",
                     "name": "Europe PMC search space",
@@ -353,9 +435,42 @@ def build_document(
         "contactType": "dataset enquiries",
     }
 
+    archived = []
+    if zenodo:
+        version_url = f"https://doi.org/{zenodo['doi']}"
+        concept_url = f"https://doi.org/{zenodo['concept_doi']}"
+        # The series is every release, so it carries the all-versions DOI; the month carries its own.
+        series.update({"identifier": concept_url, "dct:identifier": zenodo["concept_doi"], "sameAs": concept_url})
+        dataset.update({"identifier": version_url, "dct:identifier": zenodo["doi"], "sameAs": version_url})
+        both = [{"@id": EXPORT_DISTRIBUTION_ID}, {"@id": zenodo_distribution_id(zenodo["doi"])}]
+        dataset["distribution"] = dataset["dcat:distribution"] = both
+        archived.append({
+            "@id": zenodo_distribution_id(zenodo["doi"]),
+            "@type": ["dcat:Distribution", "DataDownload"],
+            "name": "Archived snapshot on Zenodo, gzipped JSON Lines",
+            "dct:title": "Archived snapshot on Zenodo, gzipped JSON Lines",
+            "description": "The whole corpus as one file, one record per line, archived under its own DOI. "
+                           "Beside it on Zenodo: " + ", ".join(zenodo["other_files"]) + ".",
+            "identifier": version_url,
+            "contentUrl": zenodo["download_url"],
+            "dcat:downloadURL": {"@id": zenodo["download_url"]},
+            "dcat:accessURL": {"@id": version_url},
+            "encodingFormat": "application/x-ndjson",
+            "dct:format": "application/x-ndjson",
+            "dcat:compressFormat": {"@id": "http://www.iana.org/assignments/media-types/application/gzip"},
+            "contentSize": f"{zenodo['bytes']} B",
+            "dcat:byteSize": zenodo["bytes"],
+            "datePublished": zenodo["published"],
+            "dct:issued": {"@value": zenodo["published"], "@type": "xsd:date"},
+            "dct:conformsTo": {"@id": schema_url},
+            "license": CC_BY_4,
+            "dct:license": {"@id": CC_BY_4},
+        })
+
     people_nodes = [p for p in people if "@id" in p]
     return {"@context": CONTEXT,
-            "@graph": [catalog, series, dataset, distribution, service, publisher, contact, *people_nodes]}
+            "@graph": [catalog, series, dataset, distribution, *archived, service, publisher, contact,
+                       *people_nodes]}
 
 
 def write_release(document: dict[str, Any], observatory_dir: Path, release: str, overwrite: bool) -> Path:
@@ -384,6 +499,9 @@ def main() -> None:
     parser.add_argument("--overwrite", action="store_true", help="Replace a month not yet committed there.")
     parser.add_argument("--allow-dirty", action="store_true",
                         help="Record the commit even though this working tree has uncommitted changes.")
+    parser.add_argument("--zenodo-doi", default=None, metavar="DOI",
+                        help="The month's published Zenodo version, 10.5281/zenodo.<id>. Read and checked "
+                             "against the report before it is named.")
     args = parser.parse_args()
 
     schema_version = authored_schema_version()
@@ -394,8 +512,12 @@ def main() -> None:
     if dirty and args.write and not args.allow_dirty:
         raise SystemExit("this working tree has uncommitted changes, so the recorded commit would not be "
                          "the code that ran -- commit first, or pass --allow-dirty")
+    zenodo = read_zenodo_version(args.zenodo_doi, report["facts"], schema_version) if args.zenodo_doi else None
+    if not zenodo:
+        print("note: no --zenodo-doi -- this release will name no archived version or DOI")
     document = build_document(
         report,
+        zenodo=zenodo,
         release=release,
         schema_version=schema_version,
         hashes=json.loads(PROMPT_HASHES.read_text(encoding="utf-8")),

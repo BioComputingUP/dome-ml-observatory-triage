@@ -12,7 +12,7 @@ At release time, only the write side knows what a release is:
 - the schema version;
 - the curation-criteria and vocabulary hashes the classification and enrichment ran under, from
   `prompts/PROMPT_HASHES.json`;
-- the hash of the Europe PMC search query, from `config/search_space.yaml`;
+- the hash of the Europe PMC search query, from `moros_pipeline/config/search_space.yaml`;
 - the pipeline commit.
 
 The sibling only serves the file; it never computes any of these.
@@ -34,6 +34,7 @@ read the same file.
 | `…/download/bulk#corpus` | `dcat:DatasetSeries` / `Dataset` | The corpus across all releases: creator, publisher, licence and rights, contact point. Every record's JSON-LD names this node in `isPartOf`. |
 | `…/download/bulk#release-<YYYY-MM>` | `dcat:Dataset` / `Dataset` (Bioschemas Dataset 1.0) | This release: issue date, version, counts, record schema release, previous release, provenance |
 | `…/api/export#ndjson` | `dcat:Distribution` / `DataDownload` | The whole-corpus NDJSON export through the API |
+| `https://doi.org/<version DOI>#corpus-file` | `dcat:Distribution` / `DataDownload` | The month's archived file on Zenodo: download URL, size, date. Present only when the release was built with `--zenodo-doi`. |
 | `…/api` | `dcat:DataService` / `WebAPI` | The API, its OpenAPI description, and the dataset it serves |
 | `https://biocomputingup.it` | `Organization` | The publisher, part of the University of Padua (ROR `00240q980`) |
 | The ORCID of each `CITATION.cff` author | `Person` | The creators |
@@ -46,32 +47,41 @@ same split by putting the record and the article in separate nodes.
 **Provenance.** `prov:wasGeneratedBy` names the pipeline at its commit. It records three inputs:
 
 - the curation criteria (`criteria_sha256`, prompt `v1`);
-- the vocabularies (`vocab_sha256`, prompt `e1`);
+- the vocabularies, once per enrichment prompt the corpus carries (`vocab_sha256`), read off the
+  report's `enriched_by_prompt`: `e1` in the 2026-09 release, `e3` from 2026-12;
 - the search space (the query's sha256).
 
-**Not in the file yet.** There is no Zenodo distribution and no DOI. The archive job deposits each
-month; adding its version and DOI here is open
-([`dome-ml-observatory#5`](https://github.com/BioComputingUP/dome-ml-observatory/issues/5)). The
-DOI hardcoded on the sibling's `/download/bulk` is not registered, so it never goes into this file.
+**The Zenodo version.** `scripts/zenodo_archive.py` archives the corpus as a new version of the
+Observatory's Zenodo record, whose all-versions DOI is
+[10.5281/zenodo.22259905](https://doi.org/10.5281/zenodo.22259905). A release built with
+`--zenodo-doi <version DOI>` carries that version's DOI as its identifier, the all-versions DOI on
+the series, and the archived file as a second distribution. The builder reads the published Zenodo
+record first and refuses a version whose own `archive-metadata.json` reports a different record count
+or schema version from the report. The 2026-09 release was built before this existed and names no
+DOI; a published release is never edited to add one.
 
 ## Publishing a release
 
-Start once the month's loads are done, `verify_corpus.py` passes, and moros is at the authored
-schema version.
+Start once the month's loads are done, `verify_corpus.py` passes, moros is at the authored schema
+version, and the Zenodo archive for this corpus is published: the version DOI does not exist before.
 
 ```bash
 cd moros_pipeline/scripts
 python3 verify_corpus.py                        # the report the release is built from
-python3 build_release_metadata.py               # dry run: prints the document
-python3 build_release_metadata.py --write       # -> ../dome-ml-observatory/metadata/releases/<YYYY-MM>/ + CURRENT
+python3 ../../scripts/zenodo_archive.py --check # says whether this corpus is archived yet
+python3 build_release_metadata.py --zenodo-doi 10.5281/zenodo.<version>           # dry run: prints the document
+python3 build_release_metadata.py --zenodo-doi 10.5281/zenodo.<version> --write   # -> ../dome-ml-observatory/metadata/releases/<YYYY-MM>/ + CURRENT
 ```
 
-The builder refuses to run in four cases:
+The builder refuses to run in six cases:
 
 - **A report with a failed invariant.**
 - **A mixed-version corpus.** Some documents are not at the authored schema version.
 - **A month that is already published.** `--overwrite` is only for a month not yet committed there.
 - **A working tree with uncommitted changes.** The recorded commit would not be the code that ran.
+- **A Zenodo version that is not this corpus.** Another record's DOI, the all-versions DOI, or a
+  version whose sidecar disagrees with the report.
+- **An enrichment prompt with no recorded hash.** `prompts/PROMPT_HASHES.json` has to name it.
 
 `metadata/CURRENT` never moves back to an earlier month.
 

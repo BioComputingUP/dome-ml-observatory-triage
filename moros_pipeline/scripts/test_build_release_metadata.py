@@ -75,9 +75,85 @@ def test_the_release_carries_the_counts_schema_provenance_and_licence_split():
     assert release["prov:wasGeneratedBy"]["prov:wasAssociatedWith"]["version"] == "deadbeef"
 
 
-def test_no_zenodo_distribution_or_doi_until_the_archive_job_adds_one():
+def test_a_release_names_no_zenodo_version_or_doi_unless_one_is_given():
     text = json.dumps(build()).lower()
     assert "zenodo" not in text and "doi.org" not in text
+
+
+ZENODO = {"doi": "10.5281/zenodo.30000001", "concept_doi": brm.ZENODO_CONCEPT_DOI, "published": "2026-12-06",
+          "file": "dome-observatory-corpus-2026-12-06.jsonl.gz", "bytes": 900_000_000, "checksum": "md5:abc",
+          "download_url": "https://zenodo.org/records/30000001/files/dome-observatory-corpus-2026-12-06.jsonl.gz?download=1",
+          "other_files": ["archive-metadata.json", "journal-totals.schema.v1.10.0.json"]}
+
+
+def test_a_given_zenodo_version_is_the_release_doi_and_a_second_distribution():
+    graph = nodes(build(zenodo=ZENODO))
+    release = graph[brm.release_id("2026-09")]
+    assert release["identifier"] == release["sameAs"] == "https://doi.org/10.5281/zenodo.30000001"
+    # The series is every release: it carries the all-versions DOI, never one month's.
+    assert graph[brm.SERIES_ID]["dct:identifier"] == brm.ZENODO_CONCEPT_DOI
+    archived = graph[brm.zenodo_distribution_id(ZENODO["doi"])]
+    assert release["dcat:distribution"] == [{"@id": brm.EXPORT_DISTRIBUTION_ID}, {"@id": archived["@id"]}]
+    assert archived["dcat:downloadURL"] == {"@id": ZENODO["download_url"]}
+    assert archived["dcat:byteSize"] == 900_000_000 and archived["dct:issued"]["@value"] == "2026-12-06"
+    assert "journal-totals.schema.v1.10.0.json" in archived["description"]
+
+
+def _zenodo_fetch(record_count=846716, schema_version="1.6.0", conceptdoi=brm.ZENODO_CONCEPT_DOI, files=None):
+    record = {"conceptdoi": conceptdoi, "metadata": {"publication_date": "2026-12-06"},
+              "files": files if files is not None else [
+                  {"key": "dome-observatory-corpus-2026-12-06.jsonl.gz", "size": 900, "checksum": "md5:abc"},
+                  {"key": "dome-observatory-journal-totals-2026-12-06.jsonl.gz", "size": 9, "checksum": "md5:def"},
+                  {"key": "archive-metadata.json", "size": 2, "checksum": "md5:123"}]}
+
+    def fetch(url):
+        return ({"record_count": record_count, "schema_version": schema_version}
+                if url.endswith("/archive-metadata.json/content") else record)
+    return fetch
+
+
+def test_the_zenodo_version_is_read_with_its_one_corpus_file():
+    got = brm.read_zenodo_version("10.5281/zenodo.30000001", REPORT["facts"], "1.6.0", fetch=_zenodo_fetch())
+    assert got["file"] == "dome-observatory-corpus-2026-12-06.jsonl.gz" and got["bytes"] == 900
+    assert got["download_url"].startswith("https://zenodo.org/records/30000001/files/dome-observatory-corpus")
+    # The journal totals file is a .jsonl.gz too, and must not be taken for the corpus.
+    assert got["other_files"] == ["archive-metadata.json", "dome-observatory-journal-totals-2026-12-06.jsonl.gz"]
+
+
+@pytest.mark.parametrize("doi, fetch, message", [
+    ("10.1234/elsewhere", _zenodo_fetch(), "must look like"),
+    (brm.ZENODO_CONCEPT_DOI, _zenodo_fetch(), "all-versions DOI"),
+    ("10.5281/zenodo.30000001", _zenodo_fetch(conceptdoi="10.5281/zenodo.1"), "not the Observatory's record"),
+    ("10.5281/zenodo.30000001", _zenodo_fetch(record_count=1), "archive this corpus first"),
+    ("10.5281/zenodo.30000001", _zenodo_fetch(schema_version="1.5.0"), "archive this corpus first"),
+    ("10.5281/zenodo.30000001", _zenodo_fetch(files=[]), "0 corpus files"),
+])
+def test_a_zenodo_version_that_is_not_this_corpus_is_refused(doi, fetch, message):
+    with pytest.raises(SystemExit, match=message):
+        brm.read_zenodo_version(doi, REPORT["facts"], "1.6.0", fetch=fetch)
+
+
+E3 = {**HASHES, "enrichment_e2": {"prompt_version": "e2", "vocab_sha256": "c3196ff7"},
+      "enrichment_e3": {"prompt_version": "e3", "vocab_sha256": "3b9d119d"}, "model_id": "a-string-not-a-section"}
+
+
+def _report_with(by_prompt):
+    return {**REPORT, "facts": {**REPORT["facts"], "enriched_by_prompt": by_prompt}}
+
+
+def test_the_enrichment_provenance_is_the_prompts_the_corpus_was_counted_on():
+    """Every enriched record has been on e3 since 2026-12: the release must not go on citing e1."""
+    used = brm.enrichment_provenance(_report_with({"e3": 363946})["facts"], E3, "schema-url")
+    assert [(u["version"], u["identifier"]) for u in used] == [("e3", "sha256:3b9d119d")]
+    assert "363,946 records" in used[0]["name"]
+
+    mixed = brm.enrichment_provenance(_report_with({"e3": 100, "e1": 5})["facts"], E3, "schema-url")
+    assert [u["version"] for u in mixed] == ["e1", "e3"]
+
+
+def test_a_prompt_with_no_recorded_hash_is_refused():
+    with pytest.raises(SystemExit, match="'e9'"):
+        brm.enrichment_provenance(_report_with({"e9": 3})["facts"], E3, "schema-url")
 
 
 def test_a_later_month_links_back_to_the_previous_one():
