@@ -14,6 +14,16 @@ partial index and the API's `$text` guard key on it.
 
 ## Release procedure
 
+> **Carry into the next release (open since 2026-12-06):** the published v1.10.0
+> `journal-totals.schema.json` describes `by_year` as "The values sum to total (checked within 0.2%
+> before loading)". That is wrong. The values sum to *at most* `total`: Europe PMC holds records with
+> no publication year (one journal has 364 of its 542), and those count in `total` and in no year
+> (`mongo_landscape_export/scripts/journal_totals_schema.py` states the correct rule). The user chose
+> not to cut a release for one sentence. Whoever cuts the next release, for any reason, rewrites that
+> description in the new `releases/vX.Y.Z/journal-totals.schema.json` to match
+> `journal_totals_schema.py`, says so in the sibling's `CHANGELOG.md` (b7f1efe notes the error), and
+> then deletes this note.
+
 Both repositories follow this procedure. `check_alignment.py` enforces what it can, the sibling's
 `schema-version` skill cuts the release, and this repository's `schema-sync` skill says which step is
 next.
