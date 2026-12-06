@@ -40,7 +40,7 @@ read the same file.
 
 **Licence split.** CC BY 4.0 covers what the Observatory adds: verdicts, enrichment and data-link
 annotations. `dct:rights` states that titles, abstracts and bibliographic metadata stay under Europe
-PMC's terms and each article's own licence (see `LICENSE.md`). The per-record JSON-LD keeps the
+PMC's terms and each article's own licence (see `LICENSING.md`). The per-record JSON-LD keeps the
 same split by putting the record and the article in separate nodes.
 
 **Provenance.** `prov:wasGeneratedBy` names the pipeline at its commit. It records three inputs:

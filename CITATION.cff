@@ -9,4 +9,4 @@ version: 0.1.0
 date-released: 2026-09-07
 url: "https://observatory.dome-ml.org/"
 repository-code: "https://github.com/BioComputingUP/dome-ml-observatory-triage"
-license: CC-BY-4.0
+license: MIT

@@ -3,7 +3,7 @@ name = "dome-triage"
 version = "0.1.0"
 description = "Literature triage pipeline for identifying DOME-relevant AI/ML publications in Europe PMC"
 readme = "README.md"
-license = { file = "LICENSE.md" }
+license = { file = "LICENSE" }
 requires-python = ">=3.11"
 authors = [{ name = "Gavin Farrell" }]
 

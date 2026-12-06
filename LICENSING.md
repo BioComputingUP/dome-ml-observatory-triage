@@ -1,6 +1,28 @@
+# Licensing
+
+This repository is under two licences.
+
+- **Source code: MIT.** Every source file -- the `dome_triage` package, the scripts, the tests, the
+  Docker files and the configuration -- is licensed under the MIT License: see [`LICENSE`](LICENSE).
+  That file holds the MIT text alone, so that GitHub and packaging tools report the licence
+  correctly.
+- **Data and documentation: CC BY 4.0.** The curation criteria, the prompt texts, the controlled
+  vocabularies and cleaning alias maps, the document schema, the documentation, and the
+  classification and enrichment decisions and rationales the pipeline produces are licensed under
+  CC BY 4.0, below. Creative Commons licences are not intended for software, so they are not
+  asserted over the code.
+
+The bibliographic metadata and abstracts the pipeline fetches come from Europe PMC (and some from
+Crossref and PubMed) and keep their own terms; neither licence here covers them. The Observatory's
+[`LICENSING.md`](https://github.com/BioComputingUP/dome-ml-observatory/blob/main/LICENSING.md)
+sets this out in full.
+
+---
+
 # Creative Commons Attribution 4.0 International License
 
-**dome-ml-observatory-triage** © 2026 by **Gavin Farrell** is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+The data and documentation of **dome-ml-observatory-triage** described above, © 2026 by **Gavin
+Farrell**, are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 
 ## License Summary
 

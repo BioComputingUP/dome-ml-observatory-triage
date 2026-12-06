@@ -355,7 +355,8 @@ pipeline.
 
 ## Licence and citation
 
-CC BY 4.0 on everything this repository adds (code, prompts, vocabularies, schema, decisions and
-rationales), see [`LICENSE.md`](LICENSE.md). The bibliographic metadata and abstracts come from
+The source code is MIT ([`LICENSE`](LICENSE)). The curation criteria, prompts, vocabularies, schema,
+documentation, and the decisions and rationales the pipeline produces are CC BY 4.0; see
+[`LICENSING.md`](LICENSING.md) for which is which. The bibliographic metadata and abstracts come from
 Europe PMC and keep their own terms; `source.access.license` on each document records them. Cite
 with [`CITATION.cff`](CITATION.cff).
