@@ -40,6 +40,12 @@ the procedure:
 - **Template, release example, CHANGELOG entry or `FALLBACK_SCHEMA_VERSION` disagrees.** The release
   is incomplete on that side. Name the file.
 - **Snapshot stale.** Refresh it (below).
+- **JournalTotals fields authored but not published, or published schema missing** (v1.10.0 on).
+  The collection's shape is `journal_totals_schema.py` here (template
+  `journal_totals.template.json`), and it is published as `journal-totals.schema.json` in the
+  release. Cut it with the record schema.
+- **JournalTotals not at the ledger's cutoff** (`--live`). The totals are stale. Run the
+  `journal-totals` skill; it is not a schema step.
 - **Live documents not at the authored version.** This is step 5: run the release's migration, as a
   dry run and then `--confirm`. Never a reload.
 

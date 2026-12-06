@@ -35,8 +35,10 @@ Output: `output/epmc_metadata.csv`, keyed like the citation file (`key_type, key
 Resumable: keys already in the file are skipped unless `--max-age-days` says they are stale. A key
 Europe PMC did not return is written as a row with a blank `epmc_id` and `has_data` "N"
 ("looked up, nothing"), so it is not re-fetched forever. **An output file written before v1.10.0
-lacks the four journal columns**; appending to it would corrupt it, so the run refuses and asks for
-a new `--output` (the v1.10.0 backfill writes `epmc_metadata_v1_10_0.csv`).
+lacks the four journal columns**: rows are appended to it in its own columns, exactly as before
+(the data-links refresh keeps working on it), and the journal identifiers are simply not recorded
+there. The journal_ids backfill therefore writes a new file, `epmc_metadata_v1_10_0.csv`, and
+`join_journal_ids.py` refuses an old one. Any other header mismatch is refused.
 
     python3 fetch_epmc_metadata.py --input ../output/corpus_keys.csv --limit 3000   # sample + rate
     python3 fetch_epmc_metadata.py --input ../output/corpus_keys.csv               # the corpus
@@ -404,28 +406,35 @@ def load_already_fetched(output_path: Path, max_age_days: int | None) -> set[tup
     return set(zip(frame["key_type"], frame["key"]))
 
 
-def check_output_header(output_path: Path) -> None:
-    """Refuses to append to a file whose header is not OUTPUT_COLUMNS. `csv.DictWriter` would write
-    rows with more fields than the header names, and every reader of the file (build_data_links.py
-    included) would then misread every later row. A pre-v1.10.0 file is the expected case."""
+PRE_V1_10_0_COLUMNS = [c for c in OUTPUT_COLUMNS if c not in JOURNAL_COLUMNS]
+
+
+def output_fieldnames(output_path: Path) -> list[str]:
+    """The columns to append with. A new or current file: OUTPUT_COLUMNS. A file written before
+    v1.10.0: its own columns, so every row stays aligned with its header (writing the four journal
+    fields under that header would shift every later row for every reader, build_data_links.py
+    included) -- the journal ids are just not kept there. Anything else is refused."""
     if not output_path.exists() or output_path.stat().st_size == 0:
-        return
+        return list(OUTPUT_COLUMNS)
     with output_path.open(newline="", encoding="utf-8", errors="replace") as f:
         header = next(csv.reader(f), [])
-    if header != OUTPUT_COLUMNS:
-        missing = [c for c in OUTPUT_COLUMNS if c not in header]
-        raise SystemExit(
-            f"refusing to append to {output_path}: its header is not this script's columns "
-            f"(missing {missing}). It was written by an earlier version. Pass a new --output "
-            f"(the v1.10.0 backfill uses epmc_metadata_v1_10_0.csv); never rewrite the old file "
-            f"in place, other steps read it."
-        )
+    if header == OUTPUT_COLUMNS:
+        return list(OUTPUT_COLUMNS)
+    if header == PRE_V1_10_0_COLUMNS:
+        print(f"fetch_epmc_metadata: {output_path.name} predates v1.10.0 -- appending in its own "
+              f"columns; journal identifiers are not recorded in it (the journal_ids backfill "
+              f"writes epmc_metadata_v1_10_0.csv)")
+        return list(PRE_V1_10_0_COLUMNS)
+    raise SystemExit(
+        f"refusing to append to {output_path}: its header {header[:6]}... is neither this "
+        f"script's columns nor the pre-v1.10.0 ones. Pass a new --output; never rewrite it in place."
+    )
 
 
 def run(input_path: Path, output_path: Path, max_workers: int, limit: int | None,
         max_age_days: int | None, resolve_misses: bool = False) -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    check_output_header(output_path)
+    fieldnames = output_fieldnames(output_path)
     targets = load_targets(input_path)
     if resolve_misses:
         pairs = load_misses(output_path, targets)
@@ -438,7 +447,7 @@ def run(input_path: Path, output_path: Path, max_workers: int, limit: int | None
         started = time.time()
         alternates = load_pmcid_alternates(input_path)
         with output_path.open("a", newline="", encoding="utf-8") as f:
-            writer = csv.DictWriter(f, fieldnames=OUTPUT_COLUMNS)
+            writer = csv.DictWriter(f, fieldnames=fieldnames, extrasaction="ignore")
             calls, resolved, errors = resolve(
                 session, pairs, alternates, datetime.now(timezone.utc).isoformat(), writer, f,
                 max_workers)
@@ -470,7 +479,7 @@ def run(input_path: Path, output_path: Path, max_workers: int, limit: int | None
     started = time.time()
 
     with output_path.open("a", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=OUTPUT_COLUMNS)
+        writer = csv.DictWriter(f, fieldnames=fieldnames, extrasaction="ignore")
         if header_needed:
             writer.writeheader()
         f.flush()

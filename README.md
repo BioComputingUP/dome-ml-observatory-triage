@@ -284,6 +284,16 @@ filling them, largely by deriving them from `data_links` (a Zenodo DOI, a reposi
 the repository APIs Europe PMC does not cover. Nothing there writes yet; the `identifiers` write
 mode they will load through exists.
 
+### 7b. Journal totals — the denominator for the Journals page
+
+Schema v1.10.0 stores each record's journal identifiers (`publication_metadata.journal_ids`: NLM
+id, ISSN, eISSN and the grouping `key`). The `JournalTotals` collection holds each journal's whole
+Europe PMC output, overall and per year, counted up to the corpus's own cutoff, which is read off
+the coverage ledger. That lets the Observatory show what share of a journal's output is AI/ML, not
+just how many AI/ML papers it has. `fetch_journal_totals.py` counts it (free, about an hour) and
+`load_journal_totals.py` loads it. Recount after every batch load: the `journal-totals` skill, step
+4b of `refresh-cycle`.
+
 ### 8. Release metadata — the corpus in DCAT and schema.org
 
 Each corpus release is described once, in DCAT 3 and schema.org, from facts only this repository

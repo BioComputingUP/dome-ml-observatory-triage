@@ -50,6 +50,9 @@ python3 ../../scripts/export_corpus_keys.py          # pid, ids, is_preprint, cl
 # 1. Identity + preprint server + data-links summary (batched core search; preprints by DOI under SRC:PPR)
 python3 fetch_epmc_metadata.py --limit 3000
 python3 fetch_epmc_metadata.py
+#    From v1.10.0 the pass also reads the journal identifiers. epmc_metadata.csv predates them and is
+#    appended in its own columns (they are not kept there). The journal_ids backfill writes
+#    epmc_metadata_v1_10_0.csv instead (the journal-totals skill).
 
 # 2. Text-mined accessions (8 ids per call), then the Scholix residual
 python3 fetch_annotations.py --limit 3000

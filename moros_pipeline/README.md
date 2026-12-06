@@ -89,6 +89,9 @@ scan with no error logged anywhere. "Search still works" is not evidence the ind
 | `datalinks_resources.py` | The resource catalogue: scheme / publisher / DOI prefix → a stable slug, label and category |
 | `build_data_links.py` | Merges every route per document (dedupe, caps, BioStudies derivation) → `pid_preprints.csv`, `pid_data_links.csv` |
 | `load_fields.py --mode preprints` / `--mode data_links` | Writes those two files through their allowlists |
+| `join_journal_ids.py` | v1.10.0: the metadata pass's journal identifiers joined to document ids → `pid_journal_ids.csv` for `load_fields.py --mode journal_ids` |
+| `fetch_journal_totals.py` | v1.10.0: each journal's whole Europe PMC output (total and per year) at the ledger's cutoff; `--check` says whether moros's totals are current |
+| `load_journal_totals.py` | Loads those into the `JournalTotals` collection through SafeWriter (mode `journal_totals`, upsert, no delete) |
 
 Tests: `cd scripts && python3 -m pytest .` — hermetic, no server, no network.
 

@@ -32,6 +32,7 @@ data_links_for_batch: yes       # yes | no
 enrich: no                      # no | batch_positives | journal:"Bioinformatics (Oxford, England)"
 enrich_max_records: 0           # the most records to enrich in this run
 enrich_max_usd: 0               # the export refuses a cohort projected above this
+journal_totals: yes             # yes | no -- recount at the new cutoff after the load
 citations_refresh: no           # yes | no
 fulltext_refresh: yes           # yes | no
 data_links_refresh: when_due    # when_due | yes | no
@@ -54,6 +55,7 @@ notes:
 | `enrich` | `no` | `batch_positives` tags this run's new positives; `journal:"…"` tags a journal's untagged positives (the name exactly as stored). |
 | `enrich_max_records` | `0` | Caps the enrichment. The rest of the cohort stays untagged for a later run. |
 | `enrich_max_usd` | `0` | A hard spending limit on the enrichment export: it refuses to write a cohort projected above this. |
+| `journal_totals` | `yes` | Recounts every journal's whole Europe PMC output up to the new cutoff, so the Journals page's AI/ML share of each journal's output covers the same window as the corpus. Free; about an hour. `no` leaves the page on the previous cutoff's totals until the next run. |
 | `citations_refresh` | `no` | Re-fetches citation counts older than 30 days. Free; about 17 minutes for the whole corpus. |
 | `fulltext_refresh` | `yes` | Re-checks Europe PMC for records marked as having no full text that may since have gained it: a PubMed Central embargo lifts after the fetch. Free; under a minute. |
 | `data_links_refresh` | `when_due` | Refreshes data links older than 180 days (EBI Search dumps: 30). Free. |
@@ -70,6 +72,8 @@ notes:
 2. **Before classifying**: the number of new records, the cost from the dashboard, the balance, and
    whether it is off-peak. The dashboard is regenerated with live prices first.
 3. **Before loading**: after a dry run and a 100-record trial that can be rolled back.
+   Then, before recounting the journal totals (a write to the JournalTotals collection), after its
+   dry run and a 20-journal trial.
 4. **Before enriching**: the cohort, the cost at the billed rate, the time, the balance.
 5. **Before merging the enrichment**: after a dry run and a 25-record trial.
 6. **Before restarting observatory-ws**, whose API reads moros: the deployed service at

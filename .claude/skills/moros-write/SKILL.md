@@ -1,7 +1,8 @@
 ---
 name: moros-write
 description: >
-  The only way anything is written to moros (dome_observatory.Content): loading a classified batch
+  The only way anything is written to moros (dome_observatory.Content, and its JournalTotals
+  collection): loading a classified batch
   as new documents, merging an enrichment events file, refreshing citation, licence or full-text fields,
   rolling a write back, and checking or creating the indexes. Trigger on "load the batch",
   "load to moros", "merge the enrichment", "roll back run X", "check the indexes", "verify the
@@ -138,7 +139,13 @@ only. A licence key EPMC cannot answer is written as `""` (looked up, none discl
 python3 load_fields.py --mode preprints  --input ../output/pid_preprints.csv   ...      # same shape
 python3 load_fields.py --mode data_links --input ../output/pid_data_links.csv  ...      # same shape
 python3 load_fields.py --mode identifiers --input ../output/pid_identifiers.csv ...     # same shape
+python3 load_fields.py --mode journal_ids --input ../output/pid_journal_ids.csv ...     # same shape (v1.10.0)
 ```
+
+`journal_ids` writes the five `publication_metadata.journal_ids` leaves only (the key through
+`schema.journal_ids`, the one rule), never the journal title. The file comes from
+`join_journal_ids.py` off a v1.10.0 metadata pass (the `journal-totals` skill gives the one-off
+backfill). It does not stamp `record_modified`: no metadata projection carries a journal id yet.
 
 ```bash
 python3 fetch_fulltext.py                                                               # read-only
@@ -238,6 +245,30 @@ v1.6.0 adds `record_modified`, the datestamp OAI-PMH harvests by. From then on `
 itself in the `enrichment`, `licences`, `preprints`, `data_links` and `identifiers` modes, only on
 documents whose values actually change, and `load_documents.py` on every document it writes. The
 `citations` refresh never stamps, so a count refresh never forces a re-harvest.
+
+```bash
+python3 migrate_v1_10_0.py                       # 1.9.2 -> 1.10.0: the version, every journal_ids leaf null
+python3 migrate_v1_10_0.py --confirm
+python3 migrate_v1_10_0.py --reverse --confirm   # only before the journal_ids load
+```
+
+v1.10.0 adds `publication_metadata.journal_ids` and the JournalTotals collection. Run the migration,
+then `load_fields.py --mode journal_ids`, then section H.
+
+## H. Journal totals (the JournalTotals collection, v1.10.0)
+
+```bash
+python3 fetch_journal_totals.py --check                                         # read-only
+python3 load_journal_totals.py --input ../output/journal_totals_<pdate>_<idate>.jsonl   # dry run
+python3 load_journal_totals.py --input ... --limit 20 --confirm
+python3 load_journal_totals.py --input ... --confirm
+```
+
+The third write path. Mode `journal_totals` is bound to the JournalTotals collection, and no other
+mode can reach it. It is the only mode that may create a document (upsert); a created document rolls
+back to a bare `{_id}` stub. The loader refuses a file from an earlier cutoff or a partial one, and
+rewrites journals missing from the file as `status: "not_counted"`, so the collection holds one
+cutoff. The `journal-totals` skill runs the fetch before this.
 
 ## After any confirmed write: the manual checklist
 

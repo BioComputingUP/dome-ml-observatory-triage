@@ -57,15 +57,29 @@ def test_the_journal_columns_are_appended_after_the_existing_ones():
     assert fm.OUTPUT_COLUMNS.index("fetched_at") == len(fm.OUTPUT_COLUMNS) - 5
 
 
-def test_appending_to_a_pre_v1_10_0_state_file_is_refused(tmp_path):
+def test_a_pre_v1_10_0_state_file_keeps_its_own_columns_and_anything_else_is_refused(tmp_path):
     old = tmp_path / "epmc_metadata.csv"
-    old.write_text(",".join(fm.OUTPUT_COLUMNS[:-4]) + "\nppr_doi,10.1/x\n", encoding="utf-8")
-    with pytest.raises(SystemExit, match="refusing to append"):
-        fm.check_output_header(old)
+    old.write_text(",".join(fm.PRE_V1_10_0_COLUMNS) + "\n", encoding="utf-8")
+    assert fm.output_fieldnames(old) == fm.PRE_V1_10_0_COLUMNS   # the data-links refresh still runs
     fresh = tmp_path / "epmc_metadata_v1_10_0.csv"
-    fm.check_output_header(fresh)  # absent: fine
+    assert fm.output_fieldnames(fresh) == fm.OUTPUT_COLUMNS      # absent: the full columns
     fresh.write_text(",".join(fm.OUTPUT_COLUMNS) + "\n", encoding="utf-8")
-    fm.check_output_header(fresh)  # current header: fine
+    assert fm.output_fieldnames(fresh) == fm.OUTPUT_COLUMNS
+    odd = tmp_path / "odd.csv"
+    odd.write_text("key_type,key,something_else\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="refusing to append"):
+        fm.output_fieldnames(odd)
+
+
+def test_appending_to_an_old_file_writes_rows_aligned_with_its_header(tmp_path):
+    old = tmp_path / "epmc_metadata.csv"
+    old.write_text(",".join(fm.PRE_V1_10_0_COLUMNS) + "\n", encoding="utf-8")
+    with old.open("a", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=fm.output_fieldnames(old), extrasaction="ignore")
+        writer.writerow(fm.record_to_row("pmid", "31004", MED, "t1"))
+    rows = list(csv.DictReader(old.open(encoding="utf-8")))
+    assert rows[0]["epmc_id"] == "31004" and rows[0]["fetched_at"] == "t1"
+    assert None not in rows[0]                                    # no overflow columns
 
 
 # -- the schema ----------------------------------------------------------------------------------

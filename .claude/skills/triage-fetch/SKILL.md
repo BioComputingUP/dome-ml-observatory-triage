@@ -73,6 +73,11 @@ data-links summary (`has_data`, tags, accession types, cross-references, `has_tm
 `has_db_xrefs`, `has_suppl`), read off the same search response, so the batch load can fetch its
 data links without another metadata pass.
 
+From schema v1.10.0 each staged row also carries the journal's identifiers (`journal_nlmid`,
+`journal_issn`, `journal_essn`, `journal_iso_abbreviation`, `journal_ids_checked`) off the same
+record. The batch then lands with `publication_metadata.journal_ids` filled. Once it is loaded, the
+journal totals are stale until `journal-totals` runs (refresh-cycle step 4b).
+
 ## Report, then stop
 
 Give the user:

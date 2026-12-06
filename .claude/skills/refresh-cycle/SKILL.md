@@ -2,7 +2,8 @@
 name: refresh-cycle
 description: >
   Run the whole recurring refresh in order with a check-in before every paid or writing step:
-  triage-fetch → (ask) classify → (ask) moros-write load → (ask) enrich → moros-write merge →
+  triage-fetch → (ask) classify → (ask) moros-write load → (ask) journal-totals → (ask) enrich →
+  moros-write merge →
   optional citations-refresh, the full-text refresh, then the post-load checklist, the Zenodo
   archive and processing-log. Trigger on "do the
   refresh", "run the whole pipeline", "bring the corpus up to date", or a pasted
@@ -33,6 +34,7 @@ every paid or writing step still stops for a yes.
 | `enrich` | `no`, `batch_positives` (this run's classification batch, `--batch-id`) or `journal:"<exact name>"`. |
 | `enrich_max_records` | the export's `--limit`. |
 | `enrich_max_usd` | the export's `--max-usd`. |
+| `journal_totals` | `yes` (default) runs step 4b; `no` skips it and records the totals as stale under "Left undone". |
 | `citations_refresh` | `yes` runs `citations-refresh` in step 6. |
 | `fulltext_refresh` | `yes` runs the full-text refresh in step 6. |
 | `data_links_refresh` | `when_due` runs it only past its age thresholds; `yes` or `no` decides. |
@@ -47,6 +49,8 @@ every paid or writing step still stops for a yes.
 1. **Baseline.** `python3 moros_pipeline/scripts/verify_corpus.py` (note the count),
    `python3 schema/check_alignment.py --live`, `python3 scripts/check_no_absolute_paths.py` and
    `python3 prompts/render_prompts.py --check`. Drift is a stop unless the user accepts it.
+   `fetch_journal_totals.py --check` should say `current`; if it says STALE, the previous round
+   skipped step 4b. Say so: step 4b of this round will correct it.
 2. **`triage-fetch`** with `--indexed-since last --up-to <coverage_up_to>` (year windows only for a
    year never fetched). Report the window, records returned, how many are new, how many are already in
    the corpus under an older `_id`, and how many have no abstract.
@@ -60,6 +64,14 @@ every paid or writing step still stops for a yes.
    (Europe PMC for every record, EBI Search for the positives), build, dry run, `--limit 100` trial, confirm,
    `ensure_indexes.py`, `verify_corpus.py --expect-count`. Report inserted / left out, how many new
    documents carry data links, and how many carry a DOME Registry entry.
+   → **Ask:** recount the journal totals at the new cutoff (free, about an hour, writes the
+   JournalTotals collection)?
+4b. **`journal-totals`. Mandatory once a batch is loaded**: the load moved the cutoff, and the
+   Journals page divides AI/ML counts by totals that must cover the same window. `--check` (it now says
+   STALE), a smoke `--limit 20`, the full fetch, then the load: dry run, `--limit 20 --confirm`,
+   `--confirm`. Then `--check` says `current`. Report the cutoff, the journals counted, the calls/s and
+   the run id. If the user declines, say that the Journals page will show the previous cutoff's
+   totals until it runs, and record it under "Left undone".
    → **Ask:** enrich now with the latest prompt (e3) on the EBI gateway (the `enrich` cohort, capped at
    `enrich_max_records`; N records, about N / 20 minutes and $2.2 per 1,000 of the key's budget; needs the
    EBI network or VPN)? A different cohort? Not this time?

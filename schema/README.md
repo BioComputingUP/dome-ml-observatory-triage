@@ -89,4 +89,10 @@ authority.
 - **Authored and published:** 1.9.2 is authored here and published as v1.9.2 in `dome-ml-observatory`, and the snapshot in `observatory_release/` matches it. 1.9.0 added the data-resources vocabulary (`curation_criteria/data_resources_vocab.json`); 1.9.1 completed it (every designation list sourced, hosts and ELIXIR Nodes per resource).
 - **moros:** all 876,324 documents at 1.9.2 (`migrate_v1_9_1.py` then `migrate_v1_9_2.py`, 2026-11-25), with the 2026-11-25 data-links refresh loaded and, on 2026-12-06, the e3 cohort `batch3_all_remaining` (263,873 documents, ingestion cleaning c2): 363,946 enriched, all on e3; `check_alignment.py --live` reports `aligned`.
 
+1.10.0 (authored 2026-12-06) adds `publication_metadata.journal_ids` and a second collection,
+`JournalTotals`, whose shape (`journal_totals_schema.py`, template `journal_totals.template.json`) is
+published beside the record schema as `journal-totals.schema.json`. A change to either shape is a
+release. The totals' cutoff is not a schema matter: it moves with every batch load (the
+`journal-totals` skill).
+
 1.6.0 (2026-09-15) added the top-level `record_modified` datestamp. `migrate_v1_6_0.py` stamped all 846,716 documents with it.

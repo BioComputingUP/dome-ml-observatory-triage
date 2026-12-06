@@ -43,7 +43,9 @@ repositories is tracked as issues on the sibling:
    hash; run it before and after touching anything above.
 
 2. **Every database write is dry-run by default, allowlisted, and reversible.** All writes go
-   through `moros_write.py::SafeWriter` or `load_documents.py`. `--confirm` is required to write;
+   through `moros_write.py::SafeWriter` or `load_documents.py`; `load_journal_totals.py` is SafeWriter
+   too, mode `journal_totals`, the only mode bound to the `JournalTotals` collection (same database)
+   and the only one allowed to upsert. Every other mode writes `Content` only. `--confirm` is required to write;
    `--limit N` makes a real, reversible N-document trial first; a rollback snapshot of exactly the
    paths about to change is written to `moros_pipeline/output/rollback/<run_id>.jsonl` before the
    first batch. There is no delete, drop or whole-document replace path, and there must not be one.
@@ -71,7 +73,10 @@ repositories is tracked as issues on the sibling:
 6. **Two authorities, not merged.** The coverage ledger knows what was *fetched*; moros knows what
    was *loaded*. The ledger may be ahead. If moros is ahead, `fetch_search_space.py` stops. Do not
    add an option that reconciles this silently. The ledger in this repository is the live one from
-   2026-09-07; there is no other copy to consult.
+   2026-09-07; there is no other copy to consult. The journal totals (`fetch_journal_totals.py`) take
+   their cutoff from the ledger only, and ask moros whether the latest window was loaded, because
+   `loaded_to_moros` is not maintained after a batch load. They refuse a fetched-but-unloaded batch,
+   and are recounted after every load (the `journal-totals` skill, `refresh-cycle` step 4b).
 
 7. **The database is the system of record.** Event logs and built JSONL under
    `moros_pipeline/output/` and `mongo_landscape_export/output/` are gitignored. An events file is
@@ -161,6 +166,12 @@ field.
 (`observatory-ws/src/records/schemas/record.schema.ts`) withholds -- today `enrichment_history`. A new
 top-level field that is internal provenance rather than published metadata must be added there in the
 same release, or the API serves it.
+From v1.10.0 the database also holds `JournalTotals`: one document per journal key
+(`publication_metadata.journal_ids.key`), recording each journal's whole Europe PMC output at the
+corpus cutoff. Its shape is authored in `mongo_landscape_export/scripts/journal_totals_schema.py` and
+published as `journal-totals.schema.json` in each release; `check_alignment.py` compares the two, and
+with `--live` checks that the collection holds the ledger's cutoff. `observatory-ws` reads it for
+the Journals page only.
 
 **The release procedure** -- what counts as a release (the shape or any vocabulary), who moves first
 (this repository), the order of publish, migrate, load, verify and deploy, and every place a release
