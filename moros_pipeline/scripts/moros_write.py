@@ -101,6 +101,24 @@ JOURNAL_IDS_FIELDS = tuple(
     f"publication_metadata.journal_ids.{f}" for f in ("key", "nlmid", "issn", "essn", "iso_abbreviation")
 )
 
+# v1.10.0: the JournalTotals collection (mongo_landscape_export/scripts/journal_totals_schema.py,
+# JOURNAL_TOTALS_FIELDS -- test_journal_totals.py keeps the two in step). Top-level leaves; `by_year`,
+# `as_of` and `issns` are written whole.
+JOURNAL_TOTALS_FIELDS = (
+    "key", "nlmid", "issns", "title", "status", "total", "by_year", "query", "as_of",
+    "fetched_at", "schema_version",
+)
+
+# A mode listed here writes ONLY that collection (of the same database), and every other mode
+# writes ONLY the Content collection: SafeWriter refuses any other pairing, so a field load can never
+# land in JournalTotals nor a totals load in Content.
+MODE_COLLECTIONS: dict[str, str] = {"journal_totals": "JournalTotals"}
+# The only modes whose `$set` may create a document (upsert). Content documents are created by
+# load_documents.py alone; a JournalTotals document is keyed by its journal and is created the first
+# time that journal is counted. Rolling back a created document `$unset`s every field it was given
+# and leaves a bare `{_id}` stub the API ignores -- there is still no delete path.
+UPSERT_MODES = frozenset({"journal_totals"})
+
 # v1.6.0: when the record last changed in a field the observatory's metadata exposes -- the
 # datestamp OAI-PMH harvests by (`from`/`until`) and the sitemap's `lastmod`. SafeWriter stamps it
 # itself, for the modes below, on each document whose allowlisted values actually differ from what
@@ -203,6 +221,9 @@ WRITE_MODES: dict[str, frozenset[str]] = {
     # mode's) or anything that decides what a record is. Not in STAMPS_RECORD_MODIFIED: the flag is
     # in neither the Dublin Core nor the JSON-LD, so a change to it is no reason to re-harvest.
     "fulltext": frozenset({_SCHEMA_VERSION_PATH, "source.access.fulltext_available"}),
+    # v1.10.0: one journal's whole Europe PMC output at the ledger's cutoff (load_journal_totals.py).
+    # Writes the JournalTotals collection only (MODE_COLLECTIONS) and may create its documents.
+    "journal_totals": frozenset(JOURNAL_TOTALS_FIELDS),
 }
 
 _ABSENT = object()
@@ -246,6 +267,7 @@ class WriteResult:
         self.modified = 0
         self.batches = 0
         self.stamped = 0
+        self.upserted = 0
         self.errors: list[str] = []
 
     def as_dict(self) -> dict:
@@ -253,6 +275,7 @@ class WriteResult:
             "matched": self.matched,
             "modified": self.modified,
             "stamped": self.stamped,
+            "upserted": self.upserted,
             "batches": self.batches,
             "errors": self.errors,
         }
@@ -269,9 +292,18 @@ class SafeWriter:
     ) -> None:
         if mode not in WRITE_MODES:
             raise ValueError(f"unknown write mode {mode!r} -- known modes: {sorted(WRITE_MODES)}")
+        bound = MODE_COLLECTIONS.get(mode)
+        target = getattr(moros, "collection_name", None)
+        if bound is not None and target != bound:
+            raise ValueError(f"mode {mode!r} writes only the {bound!r} collection; this writer is "
+                             f"pointed at {target!r}")
+        if bound is None and target in MODE_COLLECTIONS.values():
+            raise ValueError(f"mode {mode!r} writes only Content documents; this writer is pointed "
+                             f"at {target!r}")
         self.moros = moros
         self.mode = mode
         self.allowed = WRITE_MODES[mode]
+        self.upsert = mode in UPSERT_MODES
         self.run_id = run_id or new_run_id(mode)
         self.dry_run = dry_run
         self.rollback_dir = Path(rollback_dir)
@@ -362,6 +394,7 @@ class SafeWriter:
             }) + "\n")
             for batch_start in range(0, len(ids), BATCH_SIZE):
                 batch = ids[batch_start : batch_start + BATCH_SIZE]
+                found: set[str] = set()
                 cursor = self.moros.collection.find({ID_FIELD: {"$in": batch}}, projection)
                 for doc in cursor:
                     restore: dict[str, Any] = {}
@@ -376,9 +409,25 @@ class SafeWriter:
                         ID_FIELD: doc[ID_FIELD], "set": restore, "unset": unset,
                     }) + "\n")
                     n += 1
+                    found.add(doc[ID_FIELD])
+                n += self._snapshot_created(f, batch, found, paths)
                 f.flush()
         print(f"[{self.run_id}] rollback snapshot: {n:,} documents -> {self.rollback_path}")
         return self.rollback_path
+
+    def _snapshot_created(self, f, ids: list[str], found: set[str], paths: list[str]) -> int:
+        """For an upserting mode: one entry per document that does not exist yet, so a rollback
+        `$unset`s everything this run gives it. A no-op for every other mode, whose `$set` cannot
+        create a document."""
+        if not self.upsert:
+            return 0
+        n = 0
+        for doc_id in ids:
+            if doc_id not in found:
+                f.write(json.dumps({ID_FIELD: doc_id, "set": {}, "unset": paths,
+                                    "created": True}) + "\n")
+                n += 1
+        return n
 
     # -- the write ---------------------------------------------------------------
 
@@ -408,7 +457,8 @@ class SafeWriter:
             for doc_id, fields in self._stamped(materialised[:5]):
                 current = self.moros.get(doc_id, {p: 1 for p in fields})
                 if current is None:
-                    print(f"    {doc_id}  (NOT PRESENT in the collection -- would not match)")
+                    print(f"    {doc_id}  (NOT PRESENT -- "
+                          f"{'would be created' if self.upsert else 'would not match'})")
                     continue
                 for path, value in fields.items():
                     was = dig(current, path)
@@ -422,17 +472,19 @@ class SafeWriter:
             self.snapshot(materialised)
 
         for batch in _batched(materialised, BATCH_SIZE):
-            ops = [UpdateOne({ID_FIELD: doc_id}, {"$set": fields}) for doc_id, fields in batch]
+            ops = [UpdateOne({ID_FIELD: doc_id}, {"$set": fields}, upsert=self.upsert)
+                   for doc_id, fields in batch]
             try:
                 res = self.moros.collection.bulk_write(ops, ordered=False)
                 result.matched += res.matched_count
                 result.modified += res.modified_count
+                result.upserted += getattr(res, "upserted_count", 0) or 0
             except Exception as exc:  # noqa: BLE001 -- keep going, record it, report at the end
                 result.errors.append(f"batch starting {batch[0][0]}: {exc!r}"[:400])
             result.batches += 1
 
         print(f"[{self.run_id}] matched {result.matched:,}, modified {result.modified:,}, "
-              f"stamped {result.stamped:,}, {len(result.errors)} batch error(s)")
+              f"stamped {result.stamped:,}, created {result.upserted:,}, {len(result.errors)} batch error(s)")
         for err in result.errors[:5]:
             print(f"    {err}")
         return result
@@ -472,7 +524,8 @@ class SafeWriter:
             for doc_id, fields in self._stamped(head):
                 current = self.moros.get(doc_id, {p: 1 for p in fields})
                 if current is None:
-                    print(f"    {doc_id}  (NOT PRESENT -- would not match)")
+                    print(f"    {doc_id}  (NOT PRESENT -- "
+                          f"{'would be created' if self.upsert else 'would not match'})")
                     continue
                 for path, value in fields.items():
                     was = dig(current, path)
@@ -521,15 +574,18 @@ class SafeWriter:
                         ID_FIELD: doc[ID_FIELD], "set": restore, "unset": unset,
                     }) + "\n")
                     n_snapshotted += 1
+                n_snapshotted += self._snapshot_created(snap, ids, set(current), paths)
                 snap.flush()  # the snapshot is on disk BEFORE the write below is issued
                 if self.stamp:
                     batch = self._stamp_against(batch, current, result)
 
-                ops = [UpdateOne({ID_FIELD: doc_id}, {"$set": fields}) for doc_id, fields in batch]
+                ops = [UpdateOne({ID_FIELD: doc_id}, {"$set": fields}, upsert=self.upsert)
+                       for doc_id, fields in batch]
                 try:
                     res = self.moros.collection.bulk_write(ops, ordered=False)
                     result.matched += res.matched_count
                     result.modified += res.modified_count
+                    result.upserted += getattr(res, "upserted_count", 0) or 0
                 except Exception as exc:  # noqa: BLE001 -- record and keep going
                     result.errors.append(f"batch starting {batch[0][0]}: {exc!r}"[:400])
                 result.batches += 1
@@ -538,7 +594,7 @@ class SafeWriter:
 
         print(f"[{self.run_id}] snapshot: {n_snapshotted:,} documents -> {self.rollback_path}")
         print(f"[{self.run_id}] matched {result.matched:,}, modified {result.modified:,}, "
-              f"stamped {result.stamped:,}, {len(result.errors)} batch error(s)")
+              f"stamped {result.stamped:,}, created {result.upserted:,}, {len(result.errors)} batch error(s)")
         for err in result.errors[:5]:
             print(f"    {err}")
         return result

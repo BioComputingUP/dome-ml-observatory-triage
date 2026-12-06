@@ -34,7 +34,7 @@ import json
 import re
 from pathlib import Path
 
-from moros_client import Moros
+from moros_client import LONG_MAX_TIME_MS, Moros
 from link_identifiers import MONGO_MALFORMED_REGEX
 import resolve_duplicates as rd
 from enrichment_clean import CLOSED_FIELDS, clean_values, load_vocab
@@ -51,6 +51,7 @@ SCHEMA_PY = Path(__file__).resolve().parents[2] / "mongo_landscape_export" / "sc
 import sys  # noqa: E402
 sys.path.insert(0, str(SCHEMA_PY.parent))
 from schema import JOURNAL_KEY_PATTERN  # noqa: E402  -- the key rule lives in schema.py only
+from journal_totals_schema import JOURNAL_TOTALS_COLLECTION  # noqa: E402
 
 
 def authored_schema_version(path: Path = SCHEMA_PY) -> str:
@@ -104,6 +105,73 @@ class Checks:
         for name, passed, detail in self.rows:
             mark = "  --  " if passed is None else (" PASS " if passed else " FAIL ")
             print(f"[{mark}] {name:<{width}}  {detail}")
+
+
+# A journal whose corpus documents outnumber its Europe PMC total by more than this means the key or
+# the cutoff disagrees between the two; a few are expected (a corpus title variant whose ISSN Europe
+# PMC files under another journal), more than SCREENED_OVER_TOTAL_MAX_SHARE of journals is not.
+SCREENED_OVER_TOTAL_SLACK = (5, 0.02)
+SCREENED_OVER_TOTAL_MAX_SHARE = 0.01
+
+
+def journal_totals_checks(moros: Moros, checks: "Checks", facts: dict) -> None:
+    """The JournalTotals collection against the ledger and the corpus. Empty is a valid state (before
+    the first load). Stale (an older cutoff than the ledger's) is a loud note, not a failure: the
+    refresh cycle verifies once between the batch load and the totals refresh. Mixed cutoffs, a
+    journal with positives and no totals document, and journals the corpus outgrows are failures."""
+    from fetch_journal_totals import ledger_cutoff, public_as_of
+    from coverage_ledger import CoverageLedger, SearchSpace
+
+    totals = Moros(moros.uri, moros.db_name, JOURNAL_TOTALS_COLLECTION)
+    try:
+        n_docs = totals.count()
+        if n_docs == 0:
+            facts["journal_totals"] = {"documents": 0}
+            checks.note("JournalTotals", "empty -- not loaded yet (the journal-totals skill)")
+            return
+        cutoffs = list(totals.collection.aggregate(
+            [{"$group": {"_id": "$as_of", "n": {"$sum": 1}}}], maxTimeMS=LONG_MAX_TIME_MS))
+        ledger_as_of = public_as_of(ledger_cutoff(SearchSpace.load(), CoverageLedger()))
+        current = len(cutoffs) == 1 and cutoffs[0]["_id"] == ledger_as_of
+        checks.add("JournalTotals carries one cutoff", len(cutoffs) == 1,
+                   f"{[(c['_id'], c['n']) for c in cutoffs]}")
+        checks.note("JournalTotals cutoff",
+                    "current (matches the coverage ledger)" if current else
+                    f"STALE -- ledger is at {ledger_as_of}; refresh the totals (journal-totals skill)")
+        counted = {d["_id"]: d["total"] for d in totals.collection.find(
+            {"status": "ok"}, {"total": 1}, max_time_ms=LONG_MAX_TIME_MS)}
+        present = {d["_id"] for d in totals.collection.find({}, {"_id": 1}, max_time_ms=LONG_MAX_TIME_MS)}
+    finally:
+        totals.close()
+
+    screened: dict[str, int] = {}
+    positive_keys: set[str] = set()
+    for g in moros.collection.aggregate([
+        {"$match": {"publication_metadata.journal_ids.key": {"$nin": [None, ""]}}},
+        {"$group": {"_id": "$publication_metadata.journal_ids.key", "n": {"$sum": 1},
+                    "pos": {"$sum": {"$cond": [
+                        {"$eq": ["$llm_classification.classification", "positive"]}, 1, 0]}}}},
+    ], maxTimeMS=LONG_MAX_TIME_MS * 5, allowDiskUse=True):
+        screened[g["_id"]] = g["n"]
+        if g["pos"]:
+            positive_keys.add(g["_id"])
+    missing = sorted(positive_keys - present)
+    abs_slack, rel_slack = SCREENED_OVER_TOTAL_SLACK
+    over = sorted(((k, screened.get(k, 0), t) for k, t in counted.items()
+                   if screened.get(k, 0) > t + max(abs_slack, t * rel_slack)),
+                  key=lambda x: x[1] - x[2], reverse=True)
+    facts["journal_totals"] = {"documents": n_docs, "counted": len(counted), "current": current,
+                               "positive_keys": len(positive_keys), "missing": len(missing),
+                               "screened_over_total": len(over), "worst": over[:5]}
+    if current:
+        checks.add("every journal with a positive has a JournalTotals document", not missing,
+                   f"{len(missing):,} missing (e.g. {missing[:3]}) -- re-run fetch_journal_totals.py "
+                   f"and load")
+    share = len(over) / len(counted) if counted else 0.0
+    checks.add("corpus documents per journal within its Europe PMC total",
+               share <= SCREENED_OVER_TOTAL_MAX_SHARE,
+               f"{len(over):,} of {len(counted):,} journals hold more corpus documents than their "
+               f"total ({share:.2%}); worst {over[:3]}")
 
 
 def verify(moros: Moros, expect_count: int | None) -> tuple[Checks, dict]:
@@ -321,6 +389,9 @@ def verify(moros: Moros, expect_count: int | None) -> tuple[Checks, dict]:
                 + (f" ({with_journal_keyed / with_journal * 100:.2f}%)" if with_journal else ""))
     checks.add("no malformed journal keys", bad_keys == 0,
                f"{bad_keys:,} documents carry a journal_ids.key outside {JOURNAL_KEY_PATTERN}")
+
+    # -- JournalTotals (v1.10.0) ------------------------------------------------
+    journal_totals_checks(moros, checks, facts)
 
     # -- record_modified (v1.6.0) ----------------------------------------------
     #

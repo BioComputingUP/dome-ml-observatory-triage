@@ -1,0 +1,18 @@
+{
+  "_id": null,
+  "key": null,
+  "nlmid": null,
+  "issns": [],
+  "title": null,
+  "status": null,
+  "total": null,
+  "by_year": {},
+  "query": null,
+  "as_of": {
+    "ledger_query_sha256": null,
+    "pdate_through": null,
+    "idate_through": null
+  },
+  "fetched_at": null,
+  "schema_version": "1.10.0"
+}

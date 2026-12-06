@@ -38,6 +38,9 @@ class Authored:
     def __init__(self, repo: Path) -> None:
         self.schema_py = repo / "mongo_landscape_export" / "scripts" / "schema.py"
         self.template = repo / "mongo_landscape_export" / "schema" / "ai_ml_landscape.schema.json"
+        # From v1.10.0: the JournalTotals collection's empty document (journal_totals_schema.py),
+        # published as journal-totals.schema.json beside the record schema.
+        self.journal_totals_template = repo / "mongo_landscape_export" / "schema" / "journal_totals.template.json"
         # Owns the element shape of data_links.links[] and .resources[] (LINK_KEYS, RESOURCE_KEYS).
         self.build_data_links = repo / "moros_pipeline" / "scripts" / "build_data_links.py"
         # Owns WRITE_MODES, where each release's migration mode is declared.
@@ -205,6 +208,26 @@ def static_problems(repo: Path, obs: Path, say: Callable[[str], None] = print) -
     elif not schema_json.exists():
         problems.append(f"published schema JSON missing: {schema_json}")
 
+    totals_json = release / "journal-totals.schema.json"
+    if authored.journal_totals_template.exists():
+        totals_template = json.loads(authored.journal_totals_template.read_text(encoding="utf-8"))
+        if totals_template.get("schema_version") != here_version:
+            problems.append(f"journal_totals.template.json schema_version "
+                            f"{totals_template.get('schema_version')} is not the authored "
+                            f"{here_version} -> run journal_totals_schema.py")
+        if totals_json.exists():
+            here_t = template_paths(totals_template)
+            there_t = jsonschema_paths(json.loads(totals_json.read_text(encoding="utf-8")))
+            say(f"JournalTotals paths: authored {len(here_t)}, published {len(there_t)}")
+            if here_t - there_t:
+                problems.append("JournalTotals fields authored but not published: "
+                                + ", ".join(sorted(here_t - there_t)))
+            if there_t - here_t:
+                problems.append("JournalTotals fields published but not authored: "
+                                + ", ".join(sorted(there_t - here_t)))
+        elif published_version == here_version:
+            problems.append(f"published JournalTotals schema missing: {totals_json}")
+
     example = release / "ai-ml-landscape.example.json"
     if example.exists():
         example_version = json.loads(example.read_text(encoding="utf-8")).get("schema_version")
@@ -273,8 +296,26 @@ def live_problems(repo: Path, here_version: str) -> list[str]:
         if others:
             return [f"live documents not at authored version {here_version}: {others} -> run "
                     f"{migration_mode(here_version)}.py ({PROCEDURE})"]
+        if _parts(here_version) >= (1, 10, 0):
+            return journal_totals_live_problems(Moros)
     except Exception as exc:  # connection, env, VPN
         return [f"live check failed: {type(exc).__name__}: {exc}"]
+    return []
+
+
+def journal_totals_live_problems(moros_cls) -> list[str]:
+    """JournalTotals must hold exactly one cutoff, the coverage ledger's (fetch_journal_totals.py
+    --check is the same test). Empty is reported, not refused: the first load has to happen once."""
+    from fetch_journal_totals import ledger_cutoff, public_as_of  # noqa: E402
+    from coverage_ledger import CoverageLedger, SearchSpace  # noqa: E402
+    as_of = public_as_of(ledger_cutoff(SearchSpace.load(), CoverageLedger()))
+    with moros_cls.from_env(collection="JournalTotals") as totals:
+        live = list(totals.collection.aggregate([{"$group": {"_id": "$as_of", "n": {"$sum": 1}}}]))
+    print(f"live JournalTotals cutoffs (moros):           {[(d['_id'], d['n']) for d in live] or 'empty'}")
+    if not live:
+        return ["JournalTotals is empty -> run the journal-totals skill"]
+    if len(live) != 1 or live[0]["_id"] != as_of:
+        return [f"JournalTotals is not at the ledger's cutoff {as_of} -> run the journal-totals skill"]
     return []
 
 

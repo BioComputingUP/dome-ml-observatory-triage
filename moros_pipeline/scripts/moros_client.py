@@ -92,9 +92,13 @@ class Moros:
         self.collection = self._client[db_name][collection_name]
 
     @classmethod
-    def from_env(cls, env_path: Path = DEFAULT_ENV_PATH, compressors: str | None = None) -> "Moros":
+    def from_env(cls, env_path: Path = DEFAULT_ENV_PATH, compressors: str | None = None,
+                 collection: str | None = None) -> "Moros":
+        """`collection` opens another collection of the SAME database (`MONGODB_DB`): today only
+        `JournalTotals` (schema v1.10.0). Never another database or server."""
         env = load_env(env_path)
-        return cls(env["MONGODB_URI"], env["MONGODB_DB"], env["MONGODB_COLLECTION"], compressors)
+        return cls(env["MONGODB_URI"], env["MONGODB_DB"], collection or env["MONGODB_COLLECTION"],
+                   compressors)
 
     def __enter__(self) -> "Moros":
         return self
