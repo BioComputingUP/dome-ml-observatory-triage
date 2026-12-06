@@ -13,7 +13,9 @@ carries on every Content document of that journal), so the join is exact:
     status       "ok" (counted), or "no_issn" (no searchable identifier: total and by_year null)
     total        Europe PMC hitCount for the journal at the cutoff, or null
     by_year      {"pre": n before 2000, "2000": n, ..., "<cutoff year + 1>": n}, PUB_YEAR as the
-                 corpus's publication_metadata.year; the parts sum to `total` (checked at fetch)
+                 corpus's publication_metadata.year; the parts sum to at most `total`, short by
+                 the records Europe PMC gives no publication year (every record is accounted for
+                 at fetch)
     query        the exact Europe PMC query `total` came from, for reproduction
     as_of        {ledger_query_sha256, pdate_through, idate_through}: the coverage ledger's cutoff --
                  FIRST_PDATE <= pdate_through AND FIRST_IDATE <= idate_through, the population the

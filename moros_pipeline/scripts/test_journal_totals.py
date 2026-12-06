@@ -103,8 +103,10 @@ ROW = {"key": "nlm:9808944", "nlmid": "9808944", "issns": ["1367-4803", "1367-48
        "title": "Bioinformatics (Oxford, England)"}
 
 
-def _counter(total, per_bucket):
+def _counter(total, per_bucket, dated=None):
     def count(query):
+        if "PUB_YEAR:[1000 TO 9999]" in query:
+            return sum(per_bucket.values()) if dated is None else dated
         if "PUB_YEAR:[1000 TO 1999]" in query:
             return per_bucket.get("pre", 0)
         if "PUB_YEAR:" in query:
@@ -115,15 +117,33 @@ def _counter(total, per_bucket):
 
 def test_a_journal_is_counted_in_every_bucket_and_the_parts_sum_to_the_total():
     doc, calls = fjt.count_journal(_counter(19_722, {"pre": 276, "2020": 19_446}), ROW, AS_OF, "now")
-    assert (doc["status"], doc["total"], calls) == ("ok", 19_722, 1 + len(BUCKETS))
+    assert (doc["status"], doc["total"], calls) == ("ok", 19_722, 2 + len(BUCKETS))
     assert list(doc["by_year"]) == BUCKETS and doc["by_year"]["2020"] == 19_446
     assert doc["_id"] == doc["key"] == "nlm:9808944" and doc["as_of"] == AS_OF
     ljt.validate_document(doc, AS_OF)
 
 
-def test_buckets_that_do_not_add_up_are_refused_not_written():
+def test_buckets_that_do_not_add_up_to_the_dated_records_are_refused_not_written():
     with pytest.raises(fjt.SumMismatch):
-        fjt.count_journal(_counter(19_722, {"2020": 10_000}), ROW, AS_OF, "now")
+        fjt.count_journal(_counter(19_722, {"2020": 10_000}, dated=19_722), ROW, AS_OF, "now")
+
+
+def test_records_without_a_year_count_in_the_total_and_in_no_bucket():
+    """Europe PMC holds yearless records (2026-12-06: 364 of one journal's 542)."""
+    doc, _ = fjt.count_journal(_counter(542, {"2020": 178}), ROW, AS_OF, "now")
+    assert doc["total"] == 542 and sum(doc["by_year"].values()) == 178
+    ljt.validate_document(doc, AS_OF)
+    years = [""] * 364 + ["2020"] * 178
+    doc, _ = fjt.count_journal(_counter(0, {}), ROW, AS_OF, "now", _pager(542, years))
+    assert doc["total"] == 542 and doc["by_year"]["2020"] == 178
+    ljt.validate_document(doc, AS_OF)
+
+
+def test_the_loader_refuses_buckets_above_the_total():
+    doc, _ = fjt.count_journal(_counter(100, {"2020": 100}), ROW, AS_OF, "now")
+    doc["by_year"]["2021"] = 50
+    with pytest.raises(ValueError, match="more than the total"):
+        ljt.validate_document(doc, AS_OF)
 
 
 def test_a_journal_with_nothing_indexed_asks_once():
@@ -148,8 +168,8 @@ def test_a_small_journal_is_paged_and_its_years_tallied():
     ljt.validate_document(doc, AS_OF)
 
 
-def test_a_paged_journal_that_does_not_add_up_is_refused():
-    with pytest.raises(fjt.SumMismatch):
+def test_a_paged_journal_that_came_back_short_is_refused():
+    with pytest.raises(fjt.SumMismatch, match="paging returned"):
         fjt.count_journal(_counter(0, {}), ROW, AS_OF, "now", _pager(5000, ["2020"] * 1000))
 
 
@@ -157,7 +177,7 @@ def test_a_large_journal_falls_back_to_one_count_per_bucket():
     big = fjt.PAGE_MAX_TOTAL + 1
     doc, calls = fjt.count_journal(_counter(big, {"2020": big}), ROW, AS_OF, "now",
                                    _pager(big, []))
-    assert calls == 1 + len(BUCKETS) and doc["by_year"]["2020"] == big
+    assert calls == 2 + len(BUCKETS) and doc["by_year"]["2020"] == big
 
 
 class _Resp:
@@ -250,9 +270,9 @@ def test_the_loader_refuses_a_partial_file(tmp_path):
         ljt.read_file(_file(tmp_path, [_doc()], keys=["nlm:9808944", "nlm:1"]), AS_OF)
 
 
-def test_the_loader_refuses_a_bad_key_a_short_sum_and_a_stray_field(tmp_path):
+def test_the_loader_refuses_a_bad_key_buckets_above_the_total_and_a_stray_field(tmp_path):
     for broken in (dict(_doc(), _id="Bioinformatics", key="Bioinformatics"),
-                   dict(_doc(), total=30_000),
+                   dict(_doc(), total=10_000),
                    dict(_doc(), extra=1)):
         with pytest.raises(ValueError):
             ljt.validate_document(broken, AS_OF)

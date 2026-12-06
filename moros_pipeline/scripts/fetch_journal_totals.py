@@ -24,9 +24,16 @@ electronic alike, verified live 2026-12-06). Its hitCount is the total. The year
 - **Per bucket:** a larger journal gets one `PUB_YEAR` hitCount per bucket.
 A page and a count call cost about the same, measured 2026-12-06 at 6-16 s each with Europe PMC under
 load, and the median journal has ~2,400 records: ~3 calls instead of 30.
-Either way the buckets must sum to the total within SUM_TOLERANCE. A journal that does not is refused
-and re-asked on the next run, never written short (the 2026-09-03 lesson: compare with Europe PMC's
-own count, do not trust a run that "finished").
+**Records without a year.** Europe PMC holds records with no publication year at all. Measured
+2026-12-06: 364 of the Spartan Medical Research Journal's 542, new PMC deposits. They count in
+`total` and in no bucket, as the corpus, which takes its year from `pubYear` alone, leaves them out
+of every year too. So the buckets sum to at most the total; the gap is the yearless records.
+
+**The completeness checks**, against Europe PMC's own counts:
+- *Paged:* every record of the hitCount came back.
+- *Per bucket:* the buckets sum to the hitCount of `<query> AND PUB_YEAR:[1000 TO 9999]` (one more call).
+Both use SUM_TOLERANCE. A journal that fails is refused and re-asked on the next run, never written
+short (the 2026-09-03 lesson: compare with Europe PMC's own count, do not trust a run that "finished").
 
 Resumable: one JSON line per journal in `output/journal_totals_<pdate>_<idate>.jsonl`; keys already
 there are skipped, so re-running the same command retries only what failed. A new cutoff is a new
@@ -73,7 +80,7 @@ KEY_PATH = "publication_metadata.journal_ids.key"
 # 2026-12-06: 192,341 documents for 2026 against 191,536 fetched (1.004) after the load; before a
 # load the previous batch's level reads ~0.78, so the gap is wide.
 LOADED_RATIO = 0.97
-# The year buckets must sum to the total within this share (and at most SUM_SLACK records): the same
+# A journal's records must all be accounted for within this share (and at most SUM_SLACK records): the same
 # 0.2% check_complete() allows a fetched window.
 SUM_TOLERANCE = 0.002
 SUM_SLACK = 2
@@ -136,6 +143,15 @@ def cutoff_clause(as_of: dict[str, str]) -> str:
 def journal_query(issns: list[str], as_of: dict[str, str]) -> str:
     ors = " OR ".join(f'ISSN:"{issn}"' for issn in issns)
     return f"({ors}) AND {cutoff_clause(as_of)}"
+
+
+def dated_query(base: str) -> str:
+    """The journal's records that carry a publication year at all."""
+    return f"{base} AND PUB_YEAR:[1000 TO 9999]"
+
+
+def _off(parts: int, whole: int) -> bool:
+    return abs(parts - whole) > max(SUM_SLACK, whole * SUM_TOLERANCE)
 
 
 def bucket_query(base: str, bucket: str) -> str:
@@ -266,18 +282,20 @@ def count_journal(count: Callable[[str], int], row: dict[str, Any], as_of: dict[
     if total == 0:
         by_year = {b: 0 for b in buckets}
     elif years is not None:
+        if _off(len(years), total):
+            raise SumMismatch(f"{row['key']}: paging returned {len(years):,} records, total is {total:,}")
         by_year = tally_years(years, buckets)
-        parts = sum(by_year.values())
-        if abs(parts - total) > max(SUM_SLACK, total * SUM_TOLERANCE):
-            raise SumMismatch(f"{row['key']}: paged years sum to {parts:,}, total is {total:,}")
     else:
         by_year = {}
         for bucket in buckets:
             by_year[bucket] = count(bucket_query(base, bucket))
             calls += 1
+        dated = count(dated_query(base))
+        calls += 1
         parts = sum(by_year.values())
-        if abs(parts - total) > max(SUM_SLACK, total * SUM_TOLERANCE):
-            raise SumMismatch(f"{row['key']}: year buckets sum to {parts:,}, total is {total:,}")
+        if dated > total + SUM_SLACK or _off(parts, dated):
+            raise SumMismatch(f"{row['key']}: year buckets sum to {parts:,}; {dated:,} of "
+                              f"{total:,} records carry a year")
     doc.update({"status": STATUS_OK, "total": total, "by_year": by_year, "query": base})
     return doc, calls
 

@@ -76,8 +76,8 @@ def validate_document(doc: dict[str, Any], as_of: dict[str, str]) -> None:
     if any(not isinstance(v, int) or isinstance(v, bool) or v < 0 for v in by_year.values()):
         raise ValueError(f"{key}: a by_year value is not a count")
     parts = sum(by_year.values())
-    if abs(parts - total) > max(SUM_SLACK, total * SUM_TOLERANCE):
-        raise ValueError(f"{key}: by_year sums to {parts}, total is {total}")
+    if parts > total + SUM_SLACK:   # below the total by the records with no publication year
+        raise ValueError(f"{key}: by_year sums to {parts}, more than the total {total}")
     if not doc["issns"] or not doc["query"]:
         raise ValueError(f"{key}: a counted journal needs its ISSNs and query")
 
