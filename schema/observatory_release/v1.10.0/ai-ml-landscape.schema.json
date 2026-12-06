@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://observatory.dome-ml.org/schema/v1.9.2/ai-ml-landscape.schema.json",
+  "$id": "https://observatory.dome-ml.org/schema/v1.10.0/ai-ml-landscape.schema.json",
   "title": "DOME Observatory AI/ML landscape record",
   "description": "One document per screened publication. Source of truth for this shape is dome-ml-observatory-triage/mongo_landscape_export/scripts/schema.py (build_document()) -- this file documents that shape for consumers outside that repo (this repo's frontend and, from Phase 5, its backend). See schema/README.md for how this file is versioned and kept in sync.",
   "type": "object",
@@ -123,6 +123,7 @@
         "authors",
         "year",
         "journal",
+        "journal_ids",
         "preprint_server",
         "citation_count",
         "citation_count_updated",
@@ -163,6 +164,58 @@
             "null"
           ],
           "description": "Journal name, plain text. Null on 57,212 of 846,716 documents (6.8%), and 56,863 of those are preprints: Europe PMC returns no journalTitle for a SRC:PPR record, so a preprint has no journal by definition rather than by omission. Read preprint_server for those."
+        },
+        "journal_ids": {
+          "type": "object",
+          "description": "The journal's identifiers as Europe PMC gives them on the record (journalInfo.journal), and `key`, the stable journal identity the Observatory groups journals by and joins each journal's total output on (the JournalTotals collection, journal-totals.schema.json). Title variants of one journal share a key. Every leaf is null until the record has been looked up (never looked up); a record looked up for which Europe PMC names no journal identifier (preprints, most books) has key \"\" and null identifiers. Added in v1.10.0.",
+          "required": [
+            "key",
+            "nlmid",
+            "issn",
+            "essn",
+            "iso_abbreviation"
+          ],
+          "properties": {
+            "key": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^(|nlm:[0-9A-Za-z]+|issn:[0-9]{4}-[0-9]{3}[0-9X]|essn:[0-9]{4}-[0-9]{3}[0-9X])$",
+              "description": "\"nlm:<NLM id>\" when Europe PMC gives an NLM id, else \"issn:<print ISSN>\", else \"essn:<electronic ISSN>\"; \"\" when looked up with none; null when never looked up. Minted by dome-ml-observatory-triage schema.py::journal_key, the one rule."
+            },
+            "nlmid": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "NLM Catalog id of the journal (journalInfo.journal.nlmid)."
+            },
+            "issn": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9]{4}-[0-9]{3}[0-9X]$",
+              "description": "Print ISSN (journalInfo.journal.issn), upper-case check digit."
+            },
+            "essn": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9]{4}-[0-9]{3}[0-9X]$",
+              "description": "Electronic ISSN (journalInfo.journal.essn), upper-case check digit."
+            },
+            "iso_abbreviation": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "ISO abbreviation of the journal title (journalInfo.journal.isoabbreviation)."
+            }
+          },
+          "additionalProperties": false
         },
         "preprint_server": {
           "type": [

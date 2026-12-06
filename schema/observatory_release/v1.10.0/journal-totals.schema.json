@@ -1,0 +1,123 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://observatory.dome-ml.org/schema/v1.10.0/journal-totals.schema.json",
+  "title": "DOME Observatory journal total output",
+  "description": "One document per journal in the JournalTotals collection of dome_observatory: the journal's whole Europe PMC output (every record, AI/ML or not), overall and per publication year, counted up to the same cutoff the corpus was fetched to, so a journal's AI/ML papers can be divided by what it published. Source of truth is dome-ml-observatory-triage mongo_landscape_export/scripts/journal_totals_schema.py; written only by moros_pipeline/scripts/load_journal_totals.py. Added in v1.10.0.",
+  "type": "object",
+  "required": [
+    "_id",
+    "key",
+    "nlmid",
+    "issns",
+    "title",
+    "status",
+    "total",
+    "by_year",
+    "query",
+    "as_of",
+    "fetched_at",
+    "schema_version"
+  ],
+  "properties": {
+    "_id": {
+      "type": "string",
+      "description": "The journal key, identical to `key`."
+    },
+    "key": {
+      "type": "string",
+      "pattern": "^(nlm:[0-9A-Za-z]+|issn:[0-9]{4}-[0-9]{3}[0-9X]|essn:[0-9]{4}-[0-9]{3}[0-9X])$",
+      "description": "The journal key, as publication_metadata.journal_ids.key carries it on every record of the journal."
+    },
+    "nlmid": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "NLM Catalog id, or null for a key minted from an ISSN."
+    },
+    "issns": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Every ISSN and eISSN the corpus's records carry for the key; the count query ORs them."
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The corpus's most frequent title for the key. Display only, never a join key."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "no_issn",
+        "not_counted"
+      ],
+      "description": "ok: counted. no_issn: the key has no ISSN, and Europe PMC's search cannot count a journal by NLM id or reliably by title, so the counts are null. not_counted: the journal was counted at an earlier cutoff but is no longer in scope (no positive left); counts null."
+    },
+    "total": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "description": "Europe PMC hitCount for (ISSN OR ISSN ...) AND the cutoff. Null unless status is ok."
+    },
+    "by_year": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "description": "Count per PUB_YEAR, the year publication_metadata.year carries: \"pre\" for before 2000, then \"2000\" to the cutoff year + 1. The values sum to total (checked within 0.2% before loading). Null unless status is ok."
+    },
+    "query": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The exact Europe PMC query `total` came from, for reproduction."
+    },
+    "as_of": {
+      "type": "object",
+      "required": [
+        "ledger_query_sha256",
+        "pdate_through",
+        "idate_through"
+      ],
+      "description": "The cutoff, read off dome-ml-observatory-triage's coverage ledger: FIRST_PDATE <= pdate_through AND FIRST_IDATE <= idate_through. Every document in the collection carries the same as_of.",
+      "properties": {
+        "ledger_query_sha256": {
+          "type": "string",
+          "description": "The search-space query the corpus was fetched with."
+        },
+        "pdate_through": {
+          "type": "string",
+          "format": "date",
+          "description": "End of the latest fetched publication-date window."
+        },
+        "idate_through": {
+          "type": "string",
+          "format": "date",
+          "description": "The day up to which everything Europe PMC had indexed was fetched (CoverageLedger.indexed_through)."
+        }
+      },
+      "additionalProperties": false
+    },
+    "fetched_at": {
+      "type": "string",
+      "description": "When the counts were read, UTC ISO-8601."
+    },
+    "schema_version": {
+      "type": "string",
+      "description": "The release that defined this shape."
+    }
+  },
+  "additionalProperties": false
+}
