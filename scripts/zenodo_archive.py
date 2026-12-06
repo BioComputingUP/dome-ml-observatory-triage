@@ -4,7 +4,10 @@
 The corpus is read from moros (read-only) and written as gzipped JSON Lines -- one complete
 document per line, the same documents `GET /api/export` serves -- with a sidecar,
 `archive-metadata.json` (counts, sha256 and md5 of every file, schema version, the latest
-classification and enrichment timestamps), and the schema release the documents follow. Each run
+classification and enrichment timestamps), and the schema release the documents follow: the record
+schema and the controlled vocabularies. From schema 1.10.0 the release also describes the
+`JournalTotals` collection (each journal's whole Europe PMC output at the corpus cutoff), so that
+collection is exported the same way, as a second JSON Lines file beside its own schema. Each run
 publishes a new version of the Observatory's Zenodo record, so the concept DOI
 10.5281/zenodo.22259905 always resolves to the latest corpus and every earlier one stays citable.
 
@@ -50,7 +53,9 @@ import requests
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "moros_pipeline" / "scripts"))
+sys.path.insert(0, str(REPO / "mongo_landscape_export" / "scripts"))
 
+from journal_totals_schema import JOURNAL_TOTALS_COLLECTION  # noqa: E402
 from moros_client import Moros  # noqa: E402
 
 ZENODO = "https://zenodo.org"
@@ -191,7 +196,22 @@ def live_figures(moros: Moros) -> dict:
     }
 
 
-CHANGE_KEYS = ("record_count", "schema_version", "last_classification", "last_enrichment")
+def journal_totals_figures(totals: Moros) -> dict | None:
+    """What a new version would say about JournalTotals: how many journals, counted to which
+    cutoff. None while the collection is empty (before schema 1.10.0, or before its first load)."""
+    n = totals.collection.count_documents({})
+    if n == 0:
+        return None
+    cutoffs = [r["_id"] for r in totals.collection.aggregate([{"$group": {"_id": "$as_of"}}])]
+    if len(cutoffs) != 1:
+        raise SystemExit(f"JournalTotals holds {len(cutoffs)} cutoffs -- finish that recount first "
+                         f"(the journal-totals skill)")
+    return {"journals": n, "as_of": cutoffs[0]}
+
+
+# `journal_totals` is part of the check because a recount changes the archive's second file without
+# changing a single corpus figure. A version archived before the key existed reads as changed.
+CHANGE_KEYS = ("record_count", "schema_version", "last_classification", "last_enrichment", "journal_totals")
 
 
 def unchanged(live: dict, sidecar: dict | None) -> bool:
@@ -247,6 +267,28 @@ def file_digest(path: Path) -> dict:
     return {"bytes": path.stat().st_size, "sha256": sha.hexdigest(), "md5": md5.hexdigest()}
 
 
+def release_files(release: Path, schema_version: str, out_dir: Path) -> dict[str, Path]:
+    """Copies the schema release the archive describes itself with into `out_dir`, each file named
+    with the version (a Zenodo record is flat, so `vocab/domain.json` becomes
+    `vocab-domain.v1.10.0.json`). Returns them by role: `schema` always, `journal_totals_schema`
+    when the release has one, and every vocabulary as `vocab:<name>`. The example document is left
+    out: the corpus file is 876,000 real ones."""
+    record_schema = release / "ai-ml-landscape.schema.json"
+    if not record_schema.exists():
+        raise SystemExit(f"{record_schema} not found -- set DOME_OBSERVATORY_DIR to the dome-ml-observatory checkout")
+    wanted = {"schema": (record_schema, f"ai-ml-landscape.schema.v{schema_version}.json")}
+    totals_schema = release / "journal-totals.schema.json"
+    if totals_schema.exists():
+        wanted["journal_totals_schema"] = (totals_schema, f"journal-totals.schema.v{schema_version}.json")
+    for vocab in sorted((release / "vocab").glob("*.json")):
+        wanted[f"vocab:{vocab.stem}"] = (vocab, f"vocab-{vocab.stem}.v{schema_version}.json")
+    copied = {}
+    for role, (src, name) in wanted.items():
+        copied[role] = out_dir / name
+        copied[role].write_bytes(src.read_bytes())
+    return copied
+
+
 # -- the record's metadata ------------------------------------------------------------------------
 
 
@@ -271,8 +313,19 @@ def access_fields(current: dict, embargo_until: date | None, open_now: bool, tod
                      f"YYYY-MM-DD, or --open")
 
 
-def description(fig: dict, schema_file: str) -> str:
+def description(fig: dict, schema_file: str, totals_file: str | None = None, vocab_files: int = 0) -> str:
     counts = fig["classification_counts"]
+    totals = fig.get("journal_totals")
+    extra = ""
+    if totals_file and totals:
+        extra += (f"<p><code>{totals_file}</code> holds one line per journal ({totals['journals']:,} journals): "
+                  f"that journal's whole Europe PMC output, overall and per year, counted to the corpus "
+                  f"cutoff (published to {totals['as_of'].get('pdate_through')}), with its own schema "
+                  f"file. It is the denominator that turns a journal's count of AI/ML methods papers "
+                  f"into a share of everything the journal published.</p>")
+    if vocab_files:
+        extra += (f"<p>The {vocab_files} <code>vocab-*.json</code> files are the controlled vocabularies "
+                  f"of schema v{fig['schema_version']}: the terms the model details and data links use.</p>")
     return (
         f"<p>The DOME Observatory corpus as of {fig['version']}: {fig['record_count']:,} publications "
         f"from Europe PMC, each screened for whether it is an AI/ML methods paper "
@@ -287,6 +340,7 @@ def description(fig: dict, schema_file: str) -> str:
         f"<code>{schema_file}</code>, the record schema (v{fig['schema_version']}) the records "
         f"follow. Each version of this record is one corpus release; the concept DOI always "
         f"resolves to the latest.</p>"
+        f"{extra}"
         f"<p>Licence: the screening decisions, rationales, enrichment tags, vocabularies, schema and "
         f"statistics this project adds are CC BY 4.0. The bibliographic metadata and abstracts "
         f"each record carries were not created by this project and are not covered by it; most "
@@ -295,7 +349,8 @@ def description(fig: dict, schema_file: str) -> str:
     )
 
 
-def version_metadata(current: dict, fig: dict, access: dict, schema_file: str) -> dict:
+def version_metadata(current: dict, fig: dict, access: dict, schema_file: str,
+                     totals_file: str | None = None, vocab_files: int = 0) -> dict:
     """The draft's metadata with only what a release changes: the version, date, description,
     access and the links back. Creators, licence, title and anything added by hand on Zenodo stay
     as they are."""
@@ -311,7 +366,7 @@ def version_metadata(current: dict, fig: dict, access: dict, schema_file: str) -
         "upload_type": "dataset",
         "version": fig["version"],
         "publication_date": fig["version"],
-        "description": description(fig, schema_file),
+        "description": description(fig, schema_file, totals_file, vocab_files),
         "keywords": sorted(set(metadata.get("keywords") or []) | {
             "machine learning", "artificial intelligence", "life sciences", "Europe PMC",
             "research metadata", "DOME"}),
@@ -353,10 +408,12 @@ def run(args: argparse.Namespace) -> None:
 
     # zlib on the wire: the export reads the whole collection over the VPN, which is
     # bandwidth-bound -- about 35 minutes compressed against 110 plain (moros_client.Moros).
-    with Moros.from_env(compressors="zlib") as moros:
+    with Moros.from_env(compressors="zlib") as moros, \
+            Moros(moros.uri, moros.db_name, JOURNAL_TOTALS_COLLECTION, compressors="zlib") as totals:
         print(f"zenodo_archive: {moros.describe()}")
         fig = live_figures(moros)
         fig["version"] = today.isoformat()
+        fig["journal_totals"] = journal_totals_figures(totals)
         print("zenodo_archive: live " + ", ".join(f"{k}={fig[k]}" for k in CHANGE_KEYS))
         if sidecar:
             print(f"zenodo_archive: latest version {latest['id']} ({latest['metadata'].get('version')}) "
@@ -375,22 +432,38 @@ def run(args: argparse.Namespace) -> None:
         corpus = OUT_DIR / f"dome-observatory-corpus-{fig['version']}.jsonl.gz"
         print(f"zenodo_archive: exporting to {corpus}" + (f" (--limit {args.limit})" if args.limit else ""))
         exported = export(moros, corpus, args.limit)
+        # The journal totals are a few thousand small documents: always exported whole, whatever
+        # --limit says about the corpus.
+        totals_file = totals_exported = None
+        if fig["journal_totals"]:
+            totals_file = OUT_DIR / f"dome-observatory-journal-totals-{fig['version']}.jsonl.gz"
+            print(f"zenodo_archive: exporting JournalTotals to {totals_file}")
+            totals_exported = export(totals, totals_file, None)
 
     if not args.limit and exported["records"] != fig["record_count"]:
         raise SystemExit(f"exported {exported['records']:,} records but counted {fig['record_count']:,} -- "
                          f"the corpus changed during the export; run again once the load is done")
-    schema_src = observatory_dir() / "schema" / "releases" / f"v{fig['schema_version']}" / "ai-ml-landscape.schema.json"
-    if not schema_src.exists():
-        raise SystemExit(f"{schema_src} not found -- set DOME_OBSERVATORY_DIR to the dome-ml-observatory checkout")
-    schema_file = OUT_DIR / f"ai-ml-landscape.schema.v{fig['schema_version']}.json"
-    schema_file.write_bytes(schema_src.read_bytes())
+    if totals_exported and totals_exported["records"] != fig["journal_totals"]["journals"]:
+        raise SystemExit(f"exported {totals_exported['records']:,} journal totals but counted "
+                         f"{fig['journal_totals']['journals']:,} -- a recount ran during the export; run again")
+    release = release_files(observatory_dir() / "schema" / "releases" / f"v{fig['schema_version']}",
+                            fig["schema_version"], OUT_DIR)
+    schema_file = release["schema"]
+    if totals_file and "journal_totals_schema" not in release:
+        raise SystemExit(f"JournalTotals holds documents but schema release v{fig['schema_version']} has no "
+                         f"journal-totals.schema.json -- the archive would carry a file with no schema")
+    vocab_files = [path for role, path in release.items() if role.startswith("vocab:")]
 
+    files = {corpus.name: {k: exported[k] for k in ("bytes", "sha256", "md5")}}
+    if totals_file:
+        files[totals_file.name] = {k: totals_exported[k] for k in ("bytes", "sha256", "md5")}
+    files.update({path.name: file_digest(path) for path in release.values()})
     record = {**fig, "exported_at": datetime.now(timezone.utc).isoformat(),
-              "source": "dome_observatory.Content, read-only",
+              "source": "dome_observatory.Content" + (" and dome_observatory.JournalTotals" if totals_file else "")
+                        + ", read-only",
               "generated_by": f"dome-ml-observatory-triage scripts/zenodo_archive.py @ {git_head()}",
               "format": "JSON Lines, UTF-8, gzip: one complete record per line, _id order, as GET /api/export serves them",
-              "files": {corpus.name: {k: exported[k] for k in ("bytes", "sha256", "md5")},
-                        schema_file.name: file_digest(schema_file)},
+              "files": files,
               "uncompressed": {"bytes": exported["uncompressed_bytes"], "sha256": exported["uncompressed_sha256"]}}
     if args.limit:
         record["limit"] = args.limit  # a trial export: never mistaken for the corpus
@@ -415,11 +488,13 @@ def run(args: argparse.Namespace) -> None:
     draft = zen.new_version(latest["id"]) if created else base
     try:
         zen.clear_files(draft)
-        for path, digest in ((corpus, exported["md5"]), (sidecar_path, file_digest(sidecar_path)["md5"]),
-                             (schema_file, record["files"][schema_file.name]["md5"])):
+        uploads = [corpus, *([totals_file] if totals_file else []), sidecar_path, *release.values()]
+        for path in uploads:
+            digest = file_digest(sidecar_path)["md5"] if path == sidecar_path else files[path.name]["md5"]
             print(f"zenodo_archive: uploading {path.name}")
             zen.upload(draft, path, digest)
-        zen.set_metadata(draft, version_metadata(latest["metadata"], fig, access, schema_file.name))
+        zen.set_metadata(draft, version_metadata(latest["metadata"], fig, access, schema_file.name,
+                                                 totals_file.name if totals_file else None, len(vocab_files)))
         if args.no_publish:
             print(f"zenodo_archive: --no-publish -- draft ready at {ZENODO}/uploads/{draft['id']}")
             return

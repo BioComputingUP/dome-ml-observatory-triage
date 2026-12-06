@@ -56,8 +56,10 @@ def test_open_stays_open():
 # -- the change check ------------------------------------------------------------------------------
 
 
-LIVE = {"record_count": 876_324, "schema_version": "1.6.0",
-        "last_classification": "2026-09-15T23:21:27+00:00", "last_enrichment": "2026-09-15T22:35:21+00:00"}
+AS_OF = {"ledger_query_sha256": "10a6", "pdate_through": "2026-09-10", "idate_through": "2026-09-15"}
+LIVE = {"record_count": 876_324, "schema_version": "1.10.0",
+        "last_classification": "2026-09-15T23:21:27+00:00", "last_enrichment": "2026-12-06T01:04:00+00:00",
+        "journal_totals": {"journals": 8_136, "as_of": AS_OF}}
 
 
 def test_nothing_archived_yet_counts_as_changed():
@@ -68,6 +70,18 @@ def test_identical_figures_are_unchanged_and_any_difference_is_not():
     assert za.unchanged(LIVE, dict(LIVE, exported_at="anything"))
     for key in za.CHANGE_KEYS:
         assert not za.unchanged(LIVE, dict(LIVE, **{key: "different"}))
+
+
+def test_a_version_archived_before_journal_totals_existed_reads_as_changed():
+    """The 2026-09-25 sidecar has no `journal_totals` key: the first run after schema 1.10.0 must
+    archive, not stop as unchanged."""
+    before = {k: v for k, v in LIVE.items() if k != "journal_totals"}
+    assert not za.unchanged(LIVE, before)
+
+
+def test_a_recount_of_the_journal_totals_alone_is_a_change():
+    later = dict(AS_OF, pdate_through="2026-11-10")
+    assert not za.unchanged(LIVE, dict(LIVE, journal_totals={"journals": 8_136, "as_of": later}))
 
 
 # -- the version's metadata ------------------------------------------------------------------------
@@ -174,3 +188,90 @@ def test_the_sidecar_is_read_from_the_published_record_not_a_file_list():
 
 def test_a_version_without_a_sidecar_reads_as_none():
     assert _zenodo(_Resp(404)).read_sidecar({"id": 22259906}) is None
+
+
+# -- the journal totals and the schema release -------------------------------------------------------
+
+
+class _Totals:
+    """Stands in for the JournalTotals collection: a count and the `$group` on `as_of`."""
+
+    def __init__(self, cutoffs: dict):
+        self.cutoffs = cutoffs  # as_of (as a tuple of items) -> how many journals carry it
+
+    def count_documents(self, query):
+        return sum(self.cutoffs.values())
+
+    def aggregate(self, pipeline):
+        assert pipeline == [{"$group": {"_id": "$as_of"}}]
+        return iter([{"_id": dict(key)} for key in self.cutoffs])
+
+
+def _totals(cutoffs: dict):
+    moros = _Moros([])
+    moros.collection = _Totals(cutoffs)
+    return moros
+
+
+def test_an_empty_journal_totals_collection_is_simply_absent_from_the_archive():
+    assert za.journal_totals_figures(_totals({})) is None
+
+
+def test_the_journal_totals_are_described_by_their_count_and_their_one_cutoff():
+    figures = za.journal_totals_figures(_totals({tuple(AS_OF.items()): 8_136}))
+    assert figures == {"journals": 8_136, "as_of": AS_OF}
+
+
+def test_mixed_cutoffs_stop_the_archive():
+    """Two cutoffs means a recount is half loaded: the file would mix two denominators."""
+    older = tuple(dict(AS_OF, pdate_through="2026-07-01").items())
+    with pytest.raises(SystemExit, match="2 cutoffs"):
+        za.journal_totals_figures(_totals({tuple(AS_OF.items()): 8_000, older: 136}))
+
+
+def _release(tmp_path: Path, journal_totals: bool = True) -> Path:
+    release = tmp_path / "v1.10.0"
+    (release / "vocab").mkdir(parents=True)
+    (release / "ai-ml-landscape.schema.json").write_text('{"title": "record"}')
+    (release / "ai-ml-landscape.example.json").write_text('{"_id": "example"}')
+    if journal_totals:
+        (release / "journal-totals.schema.json").write_text('{"title": "totals"}')
+    for name in ("domain", "data-resources"):
+        (release / "vocab" / f"{name}.json").write_text(json.dumps({"vocab": name}))
+    return release
+
+
+def test_the_release_is_copied_flat_and_versioned_without_the_example(tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    files = za.release_files(_release(tmp_path), "1.10.0", out)
+
+    assert {role: path.name for role, path in files.items()} == {
+        "schema": "ai-ml-landscape.schema.v1.10.0.json",
+        "journal_totals_schema": "journal-totals.schema.v1.10.0.json",
+        "vocab:data-resources": "vocab-data-resources.v1.10.0.json",
+        "vocab:domain": "vocab-domain.v1.10.0.json",
+    }
+    assert sorted(p.name for p in out.iterdir()) == sorted(p.name for p in files.values())
+    assert json.loads(files["vocab:domain"].read_text()) == {"vocab": "domain"}  # bytes carried, not rewritten
+
+
+def test_a_release_from_before_journal_totals_has_no_such_schema(tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    assert "journal_totals_schema" not in za.release_files(_release(tmp_path, journal_totals=False), "1.9.2", out)
+
+
+def test_a_missing_release_stops_before_anything_is_written(tmp_path):
+    with pytest.raises(SystemExit, match="DOME_OBSERVATORY_DIR"):
+        za.release_files(tmp_path / "v9.9.9", "9.9.9", tmp_path)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_the_description_names_the_journal_totals_and_vocabularies_only_when_they_are_there():
+    with_totals = za.description(FIG, "schema.json", "totals.jsonl.gz", 4)
+    assert "8,136 journals" in with_totals and "published to 2026-09-10" in with_totals
+    assert "The 4 <code>vocab-*.json</code> files" in with_totals
+
+    corpus_only = za.description({**FIG, "journal_totals": None}, "schema.json")
+    assert "journal" not in corpus_only and "vocab-" not in corpus_only
