@@ -86,8 +86,10 @@ python3 load_fields.py --mode journal_ids                       # then --limit 5
 python3 verify_corpus.py
 ```
 
-The metadata pass refuses to append to the pre-1.10.0 `epmc_metadata.csv`. Its header lacks the
-journal columns, so it always writes the new file named above.
+Always pass `--output ../output/epmc_metadata_v1_10_0.csv`. Pointed at the pre-1.10.0
+`epmc_metadata.csv`, the metadata pass keeps appending in that file's own columns (so the routine
+data-links refresh is unaffected), which means it drops the journal ids. `join_journal_ids.py` refuses
+such a file.
 
 ## Report
 
