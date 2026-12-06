@@ -85,8 +85,8 @@ It exits 1 on any difference, naming each one with the step that fixes it.
 with, copied by the `schema-sync` skill so a diff is readable offline. It is a copy, not an
 authority.
 
-**Where the three sides stand (2026-11-25).**
+**Where the three sides stand (2026-12-06).**
 - **Authored and published:** 1.9.2 is authored here and published as v1.9.2 in `dome-ml-observatory`, and the snapshot in `observatory_release/` matches it. 1.9.0 added the data-resources vocabulary (`curation_criteria/data_resources_vocab.json`); 1.9.1 completed it (every designation list sourced, hosts and ELIXIR Nodes per resource).
-- **moros:** all 876,324 documents at 1.9.2 (`migrate_v1_9_1.py` then `migrate_v1_9_2.py`, 2026-11-25), with the 2026-11-25 data-links refresh loaded; `check_alignment.py --live` reports `aligned`.
+- **moros:** all 876,324 documents at 1.9.2 (`migrate_v1_9_1.py` then `migrate_v1_9_2.py`, 2026-11-25), with the 2026-11-25 data-links refresh loaded and, on 2026-12-06, the e3 cohort `batch3_all_remaining` (263,873 documents, ingestion cleaning c2): 363,946 enriched, all on e3; `check_alignment.py --live` reports `aligned`.
 
 1.6.0 (2026-09-15) added the top-level `record_modified` datestamp. `migrate_v1_6_0.py` stamped all 846,716 documents with it.

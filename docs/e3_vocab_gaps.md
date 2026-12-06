@@ -11,6 +11,16 @@
 > label. Over all three e3 cohorts it keeps 91 values that c1 dropped (`Endocrinology`,
 > `Ophthalmology` -> EDAM's `Opthalmology`, `Health science`, ...). Terms with no EDAM home stay dropped and
 > are listed in `curation_criteria/candidates/`.
+>
+> **Loaded 2026-12-06:** cohort `batch3_all_remaining` (runs repository `5d51cf2`): 263,873 documents
+> enriched (`load_enrichment_20261206T114550` trial of 50, then `…T114633` to `…T121551`, one run per
+> chunk, 0 batch errors, rollback snapshots in `moros_pipeline/output/rollback/`), cleaning c2 changed
+> 871, and the 3,532 e1 documents were superseded into `enrichment_history`. moros now holds 363,946
+> enriched documents, all e3. The 538 token-cut `parse_error` rows were retried on the EBI laptop with
+> `ENRICHMENT_MAX_TOKENS` raised above 16,000 (the run's provenance says `37f730f-dirty`; the largest
+> accepted output was 22,037 tokens, and only one record needed more than 16,000). The exact cap was
+> not committed and is not in the provenance. One input, `029f530d-10a1-501e-83ed-88e3f0a30677` (c23),
+> has no event and stays unenriched. The 151 token-cut records of the first two cohorts are still unenriched.
 
 For: whoever merges the e3 enrichment events into moros (the ingestion laptop), and whoever picks
 up the vocabulary next. Written 2026-11-20, after the e3 production run finished. **Read this before
