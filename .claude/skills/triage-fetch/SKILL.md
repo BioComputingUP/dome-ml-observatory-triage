@@ -95,6 +95,6 @@ Then ask: **"Classify these N records for about $X now (off-peak: yes/no)?"** Ha
 
 ## Do not
 
-- Edit `config/search_space.yaml` or the coverage ledger by hand mid-run.
+- Edit `moros_pipeline/config/search_space.yaml` or the coverage ledger by hand mid-run.
 - Delete anything under `../output/incoming/`.
 - Merge or reconcile the ledger and moros when they disagree.

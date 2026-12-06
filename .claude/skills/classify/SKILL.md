@@ -4,7 +4,7 @@ description: >
   Classify a staged batch of new records (positive / negative / undeterminable) with the validated
   second-curator prompt (v1, DeepSeek's flash tier), after a live cost estimate and explicit confirmation.
   Trigger on "classify the staged batch", "run the classification", "classify incoming_new.csv".
-  Costs money (about $0.0003 per record off-peak). Writes only an events CSV; never touches moros.
+  Costs money (about $0.0002 per record off-peak, billed). Writes only an events CSV; never touches moros.
 ---
 
 # classify

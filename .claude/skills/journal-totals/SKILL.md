@@ -47,7 +47,9 @@ python3 fetch_journal_totals.py --check
 # 2. Smoke: 20 random journals. Prints calls/s; check one total by hand against Europe PMC.
 python3 fetch_journal_totals.py --limit 20
 
-# 3. Every journal with a positive. ~8,300 journals x 29 counts; free. Measure calls/s on the
+# 3. Every journal with a positive: ~8,100 journals, free, about an hour. A journal of up to
+#    10,000 records is paged and tallied (about 3 calls at the median); a larger one gets one count
+#    per year bucket, in parallel. Measure calls/s on the
 #    smoke and raise --max-workers until errors appear (default 48). Resumable: re-run the same
 #    command after a failure, and only the missing journals are asked again.
 python3 fetch_journal_totals.py

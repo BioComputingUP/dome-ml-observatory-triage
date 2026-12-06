@@ -11,7 +11,7 @@ The read side, `dome-ml-observatory` (UI + API + the published schema releases),
 repository and is read-only by design; **it must never gain write credentials, and this
 repository must never serve reads.**
 
-`README.md` explains each process. `SKILLS.md` lists the agent skills. Open work for both
+`README.md` is the overview and `docs/processes.md` explains each process. `SKILLS.md` lists the agent skills. Open work for both
 repositories is tracked as issues on the sibling:
 [`dome-ml-observatory` issues](https://github.com/BioComputingUP/dome-ml-observatory/issues).
 
@@ -122,9 +122,9 @@ the behaviour.
 The engine's docstrings cite documents from the research project in which it was validated
 (`STEPS_Progress.md`, `Database_STEPS_Progress.md`, `FINALISATION_ROADMAP.md`,
 `thinking_ablation/`, `enrichment_trial_dataset/`). They are not in this repository and are not
-needed to run it; the measured numbers they carry are restated in `README.md`, `moros_pipeline/
-README.md` and `COST_DASHBOARD.md`. `configs/sources.yaml` likewise still lists absolute paths of
-research inputs that only the inert `ingest` subcommands read.
+needed to run it; the measured numbers they carry are restated in `docs/processes.md`,
+`docs/moros_pipeline_measurements.md` and `COST_DASHBOARD.md`. `configs/sources.yaml` names research
+inputs under `${DOME_TRIAGE_DATA_ROOT}` that only the inert `ingest` subcommands read.
 
 `enrich` defaults its input to a research trial set that is not here: **always pass `--input`**
 (the export from `export_journal_for_enrichment.py`).
@@ -138,6 +138,18 @@ explicitly if that path is ever re-run).
 `moros_pipeline/output/epmc_citations.csv` and `epmc_licence_backfill.csv` are the resumable
 fetch state (gitignored, ~97 MB): `--max-age-days` decides what is stale by reading them. Keep
 them; if they are lost, the next refresh simply re-fetches everything (free, ~17 minutes).
+
+## What exists only on the operator's machine
+
+A fresh clone runs the tests and nothing else until these are in place. None is in git, by design.
+
+| What | Where | If it is lost |
+|---|---|---|
+| The database address | `moros_pipeline/.env` (`.env.example` beside it) | Ask the BioComputingUP administrators; the lab VPN is needed too |
+| API keys: DeepSeek, the EBI gateway, Zenodo, Z.ai | root `.env` (`.env.example` says which step needs which) | Each is re-issued by its provider; the EBI key by the gateway's administrators |
+| The private runs repository (enrichment inputs, events, manifests) | `../dome-ml-observatory-enrichment-runs`, on GitHub under the maintainer's personal account | It is the only copy of the paid enrichment events outside moros. A successor needs to be given access, or a transfer |
+| Rollback snapshots, event logs, fetch state | `moros_pipeline/output/` (gitignored, about 9 GB) | Fetch state re-fetches free. **Rollback snapshots have no other copy**, and an events file not yet merged into moros is the only record of a paid run: back the folder up before retiring a machine |
+| The production configuration and host name | the sister repository's root `.env` and `.claude/skills/deploy/production-context.local.md` | Recreate from that repository's `.env.example` and the server's administrators |
 
 ## After any load — the manual checklist
 

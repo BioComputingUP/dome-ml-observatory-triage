@@ -20,8 +20,8 @@ import argparse
 import csv
 import json
 import os
-import subprocess
 import sys
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -80,12 +80,12 @@ def deepseek_balance() -> dict | None:
     if not key:
         return None
     try:
-        out = subprocess.run(
-            ["curl", "-s", "--max-time", "20", "-H", f"Authorization: Bearer {key}",
-             "https://api.deepseek.com/user/balance"],
-            capture_output=True, text=True, timeout=30, check=True,
-        ).stdout
-        data = json.loads(out)
+        # urllib, not curl: the `tools` image this runs in has no curl, and the balance read failed
+        # there with FileNotFoundError until 2026-12-06. The key travels in a header only.
+        request = urllib.request.Request("https://api.deepseek.com/user/balance",
+                                         headers={"Authorization": f"Bearer {key}"})
+        with urllib.request.urlopen(request, timeout=20) as response:
+            data = json.loads(response.read())
         info = data["balance_infos"][0]
         return {"currency": info["currency"], "total_balance": float(info["total_balance"]),
                 "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
@@ -232,6 +232,32 @@ def render(pricing: dict, profiles: dict, counts: dict, balance: dict | None, ru
     lines.append(f"| Citation counts never fetched / older than 30 days | {counts['citations_never_fetched']:,} / {counts['citations_older_than_30d']:,} |")
     lines.append("")
 
+    # Production enrichment: not DeepSeek, not billed to a card, so it is stated before the DeepSeek
+    # sections rather than mixed into their tables.
+    prod = profiles.get("enrichment_production")
+    if prod:
+        per_1k, per_min = float(prod["usd_per_1k"]), float(prod["records_per_min"])
+        lines.append("## Enrichment in production")
+        lines.append("")
+        lines.append(f"Prompt **{prod['prompt_version']}** on {prod['model']} served by the {prod['provider']} "
+                     f"(measured {prod['measured_on']}; `docs/enrichment_ebi.md`). Each request counts against the "
+                     f"gateway key's budget, which is visible only in the gateway's own page: nothing is billed to a "
+                     f"card, and the balance below is not what pays for it.")
+        lines.append("")
+        lines.append("| Run | Records | Key budget | Wall time |")
+        lines.append("|---|---:|---:|---|")
+        for label, n in ((f"The last batch's positives ({last_batch_pos:,})", last_batch_pos),
+                         ("1,000 positives", 1_000), ("10,000 positives", 10_000),
+                         (f"**Every positive not yet enriched** ({backlog:,})", backlog)):
+            lines.append(f"| {label} | {n:,} | {fmt_usd(n * per_1k / 1000)} | {hours(n, per_min)} |")
+        lines.append("")
+        lines.append(f"About ${per_1k:.2f} and {1000 / per_min:.0f} minutes per 1,000 records: the gateway caps "
+                     f"throughput at about {per_min:.0f} records a minute whatever the concurrency "
+                     f"(`EBI_LLM_MAX_CONCURRENCY={prod['max_concurrency']}`). The enrichment rows in the sections "
+                     f"below are DeepSeek's (prompt {e['prompt_version']}), kept to compare providers and to "
+                     f"reproduce earlier work.")
+        lines.append("")
+
     # Balance
     lines.append("## DeepSeek balance")
     lines.append("")
@@ -293,18 +319,19 @@ def render(pricing: dict, profiles: dict, counts: dict, balance: dict | None, ru
     lines.append("|---|---:|---:|" + "---:|" * len(scen) + "---|")
     work = [
         (f"Classify one incremental batch (last batch: {last_batch:,})", last_batch, "classification", cls_tokens, CLASSIFY_RECORDS_PER_MIN, 400),
-        (f"Enrich that batch's positives (last batch: {last_batch_pos:,})", last_batch_pos, "enrichment", enr_tokens, enr_per_min, 800),
-        ("Enrich 300 positives (a capped cohort)", 300, "enrichment", enr_tokens, enr_per_min, 800),
-        ("Enrich 10,000 positives (one journal-sized cohort)", 10_000, "enrichment", enr_tokens, enr_per_min, 800),
-        (f"**Enrich every remaining positive** ({backlog:,})", backlog, "enrichment", enr_tokens, enr_per_min, 800),
+        (f"Enrich that batch's positives on DeepSeek, prompt {e['prompt_version']} (last batch: {last_batch_pos:,})", last_batch_pos, "enrichment", enr_tokens, enr_per_min, 800),
+        (f"Enrich 300 positives on DeepSeek, prompt {e['prompt_version']} (a capped cohort)", 300, "enrichment", enr_tokens, enr_per_min, 800),
+        (f"Enrich 10,000 positives on DeepSeek, prompt {e['prompt_version']} (one journal-sized cohort)", 10_000, "enrichment", enr_tokens, enr_per_min, 800),
+        (f"**Enrich every remaining positive on DeepSeek, prompt {e['prompt_version']}** ({backlog:,})", backlog, "enrichment", enr_tokens, enr_per_min, 800),
     ]
     for label, n, step, toks, rate, conc in work:
         cells = " | ".join(fmt_usd(n * per_record_usd(p, *toks)) for _, p in scen)
         lines.append(f"| {label} | {n:,} | **{fmt_usd(n * rates[step])}** | {cells} | {hours(n, rate)} at concurrency {conc} |")
     lines.append("")
-    lines.append(f"At the planning rate the full enrichment backlog is **{fmt_usd(backlog * rates['enrichment'])}**; the "
+    lines.append(f"At DeepSeek's planning rate the full enrichment backlog is **{fmt_usd(backlog * rates['enrichment'])}**; the "
                  f"list-price model says {fmt_usd(backlog * enr_list_offpeak)} off-peak. Classification of a refresh's batch "
-                 "is a rounding error next to it.")
+                 "is a rounding error next to it."
+                 + (" Production enrichment does not run on DeepSeek: see \"Enrichment in production\" above." if prod else ""))
     lines.append("")
 
     # Timing
@@ -337,10 +364,11 @@ def render(pricing: dict, profiles: dict, counts: dict, balance: dict | None, ru
                  f"${float(e.get('token_model_usd_per_1k', 0)):.2f} per 1,000 on V4-Flash; enrichment is billed at about "
                  f"${float(e.get('planning_usd_per_1k', 10.0)):.0f}. Budget from billed runs only: bracket every paid run with "
                  "`GET /user/balance` reads and append the delta to the real cost log.")
-    lines.append("- The GLM columns apply DeepSeek's token counts to Z.ai's prices: a different tokenizer and a "
-                 "different reasoning budget would change them, and **GLM-5.3-Flash has not been validated** against "
-                 "the human benchmark or the enrichment agreement check. They are a price comparison, not an approved "
-                 "substitute (see AGENTS.md, ground rule 1).")
+    lines.append("- The GLM columns apply DeepSeek's token counts to Z.ai's list prices: a different tokenizer and a "
+                 "different reasoning budget would change them. They are a price comparison for the DeepSeek prompts, "
+                 "not what production enrichment costs. GLM-5.3-Flash is validated for enrichment only, under its own "
+                 "prompts (e2, e3: `curation_criteria/e3/PROVENANCE.md`); classification on it has never been "
+                 "validated (see AGENTS.md, ground rule 1).")
     lines.append("- Classification cache hits are modelled (the event log does not record them): everything but the "
                  f"~{c['record_tokens_estimate']} per-record tokens is treated as a prefix-cache hit. On V4-Flash that "
                  f"model came within ~6% of the billed ${c['real_anchor_usd_per_record']:.6f}/record.")

@@ -36,7 +36,11 @@ docker compose run --rm tools python scripts/inputs_from_zenodo.py \
     --out-dir ../dome-ml-observatory-enrichment-runs/inputs --zenodo-record <record id>
 ```
 
-The selection is positives with no enrichment, a title and an abstract, in 5,000-record chunks. Push
+The selection is positives with no enrichment *in the dump*, a title and an abstract, in 5,000-record
+chunks. So the dump must be newer than the last enrichment load: `python3 scripts/zenodo_archive.py
+--check` says whether the latest version still describes moros. If it does not, archive first, or
+build the inputs from moros with the export below; a stale dump selects records that are already
+enriched, and they would be paid for again. Push
 the inputs to the private runs repository, with the privacy check, using `scripts/runs_repo.py`'s
 `commit_and_push`.
 
@@ -96,7 +100,7 @@ Then, on the laptop with moros, ask **"Merge these into moros?"**. On a yes:
   (dry run, `--limit 50 --confirm`, `--confirm`). The loader cleans closed-vocabulary values (rule set
   `c2` by default) and keeps any enrichment it supersedes in `enrichment_history`; both are scripted, not judged here.
 
-The loader refuses every events file until moros is at schema 1.8.0.
+The loader refuses every events file while moros is below schema 1.8.0.
 
 ## Older prompts (reproduction only)
 

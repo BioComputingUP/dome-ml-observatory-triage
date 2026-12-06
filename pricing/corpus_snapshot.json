@@ -1,12 +1,12 @@
 {
-  "fetched_at": "2026-09-17T13:49:15+00:00",
+  "fetched_at": "2026-12-06T21:21:55+00:00",
   "total": 876324,
   "positive": 367348,
   "negative": 502002,
   "undeterminable": 6974,
-  "enriched": 3532,
-  "positive_not_enriched": 363816,
-  "positive_not_enriched_with_abstract": 360567,
+  "enriched": 363946,
+  "positive_not_enriched": 3402,
+  "positive_not_enriched_with_abstract": 153,
   "citations_never_fetched": 16025,
-  "citations_older_than_30d": 0
+  "citations_older_than_30d": 860299
 }

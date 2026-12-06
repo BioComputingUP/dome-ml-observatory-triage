@@ -39,3 +39,18 @@ enrichment:
     V4-Flash was billed about $10 per 1,000. Cost varies with how long the population
     makes the model think.'
   records_per_min_at_concurrency_800: 418
+# Production enrichment since 2026-11-16: prompt e3 on GLM-5.3-Flash served by the EMBL-EBI gateway.
+# The gateway prices each request against the key's budget; nothing is billed to a card, and the key
+# cannot read its own spend, so these are the figures measured in docs/enrichment_ebi.md. The
+# `enrichment` block above is DeepSeek's (prompt e1) and is kept for comparison and reproduction.
+enrichment_production:
+  prompt_version: e3
+  vocab_sha256: 3b9d119deb05
+  provider: EMBL-EBI gateway
+  model: GLM-5.3-Flash
+  measured_on: '2026-11-16'
+  source: docs/enrichment_ebi.md (250-record quality check, then two production cohorts)
+  usd_per_1k: 2.2
+  records_per_min: 20
+  output_tokens: 2500
+  max_concurrency: 16

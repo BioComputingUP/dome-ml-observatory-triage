@@ -92,7 +92,8 @@ Ingestion is the same either way, and everything it decides is in scripts, not i
 ```bash
 # 0. Read-only audit of what ingestion will do, and the vocabulary-gap list (no database):
 python3 enrichment_clean.py --events <runs>/events/<cohort>/*_events.csv --gaps-md ../../docs/enrichment_vocab_gaps.md
-# 1. The corpus must be at schema 1.8.0 (the loader refuses otherwise): migrate_v1_7_0.py, migrate_v1_8_0.py,
+# 1. The corpus must be at schema 1.8.0 or later (the loader refuses below it; it has been since
+#    2026-11-20). A corpus restored from before then needs migrate_v1_7_0.py and migrate_v1_8_0.py,
 #    each a dry run then --confirm, after the release is published and check_alignment.py says aligned.
 # 2. Load: one run per file, several files per command.
 python3 load_enrichment.py --events <files...>                       # dry run
@@ -287,5 +288,6 @@ cutoff. The `journal-totals` skill runs the fetch before this.
    skill. If `prompts/PROMPT_HASHES.json` changed: add the new criteria or prompt pin there
    (`core/curation-criteria.ts` and `observatory-ws/src/metadata/metadata-urls.ts`, together).
 4. Archive: `python3 ../../scripts/zenodo_archive.py --check`, then `--no-publish`, and publish the
-   draft with `--publish-draft <id>` once the user says so (`refresh-cycle` step 8).
+   draft with `--publish-draft <id>` once the user says so (`refresh-cycle` step 8). Then the release
+   metadata, which names that version: `build_release_metadata.py --zenodo-doi <version DOI> --write`.
 5. Keep the events file until this checklist is done; it is the paid record of the run.

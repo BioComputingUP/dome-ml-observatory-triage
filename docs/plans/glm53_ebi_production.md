@@ -14,7 +14,7 @@
 >   - the vocabulary gaps are generated (`docs/enrichment_vocab_gaps.md`) rather than kept by hand.
 > - Still open:
 >   - the 151 truncated records (re-run on EBI with a higher `ENRICHMENT_MAX_TOKENS`);
->   - the remaining unenriched positives;
+>   - ~~the remaining unenriched positives~~ (done 2026-12-06: cohort `batch3_all_remaining`, 263,873 records; all 363,946 enriched records are on e3);
 >   - the human-rater half of the validation (Phase 5).
 
 Written 2026-11-16 so that a fresh session on either laptop can carry it out. Repositories:
@@ -89,7 +89,7 @@ Connect to the EBI VPN, then:
 
 1. **Vocabulary version.**
    - Create `curation_criteria/e3/` as a copy of `curation_criteria/e2/`. Change **only** `model_type_seed_vocab.json`, by adding seed entries and aliases. `modelling_branch_vocab.json` and the domain vocabulary are unchanged.
-   - Every new entry carries `canonical`, `aliases`, `family_hint` (existing family terms only) and `ontology_mappings`. The mappings use the method in [docs/vocabulary_ontology_mappings.md](docs/vocabulary_ontology_mappings.md) (OLS4, Zooma, NLM).
+   - Every new entry carries `canonical`, `aliases`, `family_hint` (existing family terms only) and `ontology_mappings`. The mappings use the method in [docs/vocabulary_ontology_mappings.md](../vocabulary_ontology_mappings.md) (OLS4, Zooma, NLM).
    - `PROVENANCE.md` records the e2 → e3 diff and the evidence.
 2. **Inclusion rule.** A term goes in only if all three hold:
    - at least 100 positives mention it (Phase 0, step 6);

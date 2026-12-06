@@ -13,9 +13,12 @@ description: >
 # refresh-cycle
 
 Each step is its own skill and is independently resumable; this skill only sequences them and
-holds the check-ins. Read `SKILLS.md` for the map. Preconditions: VPN, `moros_pipeline/.env`,
-root `.env` with `DEEPSEEK_API_KEY`, the Docker image built, `docker ps` shows no `pipeline`
-container.
+holds the check-ins. Read `SKILLS.md` for the map. Preconditions: VPN, `moros_pipeline/.env`, both
+Docker images built, `docker ps` shows no `pipeline` container, and in the root `.env` the key each
+step you will run needs: `DEEPSEEK_API_KEY` (step 3), `EBI_LLM_*` and the EBI network or VPN (step
+5), `ZENODO_TOKEN` (step 8). Step 5 also needs a checkout of the private runs repository beside this
+one and `gh` logged in to an account that can push to it. Every `python3` command runs in the
+`tools` container (`docker compose run --rm tools ...`).
 
 ## Parameters
 
@@ -75,10 +78,15 @@ every paid or writing step still stops for a yes.
    → **Ask:** enrich now with the latest prompt (e3) on the EBI gateway (the `enrich` cohort, capped at
    `enrich_max_records`; N records, about N / 20 minutes and $2.2 per 1,000 of the key's budget; needs the
    EBI network or VPN)? A different cohort? Not this time?
-5. **`enrich`** (if yes), following the `enrich` skill: export the batch with
+5. **`enrich`** (if yes), following the `enrich` skill. `scripts/run_enrichment.sh <cohort>` reads its
+   inputs only from the runs repository's `inputs/<cohort>/` and refuses any file `SHA256SUMS` does not
+   list, so the batch goes there first: name the cohort (for example `refresh_<YYYYMMDD>`), export with
    `export_journal_for_enrichment.py --batch-id <classification batch id> --limit <enrich_max_records>
-   --max-usd 0` into the cohort's work folder, run it with `scripts/run_enrichment.sh` (watched tmux
-   session, live ETA), then **`moros-write` B** to merge: the read-only audit and gap list, dry run,
+   --max-usd 0 --out ../../../dome-ml-observatory-enrichment-runs/inputs/<cohort>/enrich_input_<cohort>_c01.csv`
+   (one file of at most 5,000 records per chunk, names ending `_cNN`), then rewrite the manifest and
+   push with `scripts/runs_repo.py`'s `write_sha256sums` and `commit_and_push` (they need
+   `GH_TOKEN=$(gh auth token)` and refuse a repository GitHub does not confirm private). Run it with
+   `scripts/run_enrichment.sh <cohort>` (watched tmux session, live ETA), then **`moros-write` B** to merge: the read-only audit and gap list, dry run,
    `--limit 50 --confirm`, `--confirm`. Report ok / truncated / cleaned / superseded and the wall time.
 6. **`citations-refresh`** if `citations_refresh` is yes (free); the **full-text refresh** if
    `fulltext_refresh` is yes (free, under a minute): `fetch_fulltext.py`, then `moros-write` C's
@@ -100,10 +108,16 @@ every paid or writing step still stops for a yes.
    `schema-sync` if the shape changed.
 8. **Zenodo archive** if `archive_to_zenodo` is yes (free), after the restart:
    `python3 scripts/zenodo_archive.py --check`; if it reports a change, `--no-publish` (exports the
-   corpus, uploads it into a version draft of the Observatory's record, prints the draft's link).
+   corpus and the journal totals, copies the schema release and its vocabularies beside them,
+   uploads everything into a version draft of the Observatory's record, prints the draft's link).
    → **Ask:** publish that version (a published version is permanent)? Then
    `--publish-draft <id>`. A record still `restricted` refuses until `--embargo-until` or `--open`
    says what its files should be. Report the new version's DOI.
+   Then the **release metadata**, which names that DOI and so comes after it:
+   `python3 moros_pipeline/scripts/build_release_metadata.py --zenodo-doi <version DOI>` (dry run),
+   then `--write`. It writes `metadata/releases/<YYYY-MM>/` in `dome-ml-observatory`; commit it
+   there. `/api/catalog` serves the file from the image, so it appears at the next deploy: ask
+   whether to deploy now (`docs/release_metadata.md`).
 9. **Close.**
    - Re-measure the token profiles from this run's events files
      (`python3 scripts/cost_dashboard.py --events-classification <csv> --events-enrichment <csv>`),

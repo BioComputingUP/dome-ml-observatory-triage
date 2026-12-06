@@ -5,7 +5,24 @@ in this repository, change the values, and send it. Claude runs the `refresh-cyc
 settings. It still stops and asks before every step that costs money or writes to the database,
 whatever the block says.
 
-## Last run
+## Where the corpus stands (6 December 2026)
+
+876,324 documents at schema 1.10.0, 367,348 of them AI/ML methods papers. 363,946 carry model details,
+all on prompt `e3`. The search space is fetched up to 10 September 2026 (first indexed up to 15
+September), and the journal totals are counted to the same cutoff. The site's
+[processing history](https://observatory.dome-ml.org/about/processing) lists every round.
+
+Since the last refresh, with no new papers fetched:
+
+| When | What |
+|---|---|
+| 16–20 November 2026 | Enrichment round 3: 100,073 records in 86 journal titles, prompt `e3` on the EMBL-EBI gateway |
+| 20 November 2026 | Ingestion cleaning introduced; 140 earlier records corrected |
+| 25 November 2026 | Data-links refresh across the corpus (schema 1.9.x) |
+| 23 November – 6 December 2026 | Enrichment round 4: the remaining 263,873 records, including the 3,532 first enriched on `e1` |
+| 6 December 2026 | Schema 1.10.0: journal identifiers and the `JournalTotals` collection (8,136 journals) |
+
+## Last refresh run
 
 | | |
 |---|---|
@@ -89,13 +106,14 @@ minutes) and logs what was billed in `data/processed/cost_estimates/deepseek_rea
 
 ## What it costs
 
-See `COST_DASHBOARD.md` for the current rates. As billed on 15 September 2026, on DeepSeek V4.1 Flash:
+See `COST_DASHBOARD.md` for the current rates.
 
-- **Classification: about $0.20 per 1,000 records.** A week of new records is well under a pound.
-- **Enrichment: about $1.80 per 1,000 records**, and it varies with the papers: 200 records of a
-  mixed batch were billed $1.00 per 1,000, 100 Bioinformatics records $1.80. The old V4 Flash model
-  was billed about $10 per 1,000, so keep `enrich_max_records` and `enrich_max_usd` set until a few
-  more runs confirm the lower rate.
+- **Classification: about $0.20 per 1,000 records**, on DeepSeek V4.1 Flash, as billed on 16
+  September 2026. A week of new records is well under a pound.
+- **Enrichment: about $2.2 per 1,000 records**, on GLM-5.3-Flash served by the EMBL-EBI gateway
+  (prompt `e3`, production since 16 November 2026). It is counted against the gateway key's budget,
+  not billed to a card, and runs at about 20 records a minute, so 1,000 records take about 50
+  minutes. Keep `enrich_max_records` set: the budget is visible only in the gateway's own page.
 - Fetching, data links, citations and the page are free.
 
 ## The window

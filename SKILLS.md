@@ -2,7 +2,15 @@
 
 Agent skills live in `.claude/skills/<name>/SKILL.md`. Each covers one process; `refresh-cycle`
 runs them in sequence with a check-in before every paid or writing step. Every skill uses only the
-validated scripts and commands in this repository, exactly as `README.md` documents them.
+validated scripts and commands in this repository, as [`docs/processes.md`](docs/processes.md)
+documents them.
+
+**Where a skill's commands run.** Everything runs in Docker (`AGENTS.md` rules 8 and 9). A
+`python3 ...` line in a skill runs in the `tools` container: either prefix it with
+`docker compose run --rm tools`, or open a shell there (`docker compose run --rm tools bash`, after
+`export HOST_UID=$(id -u) HOST_GID=$(id -g)`) and run the lines as written. `dome-triage ...`
+commands and `scripts/run_enrichment.sh` start the `pipeline` container themselves and run from the
+host.
 
 | Skill | Use it when | Costs money | Writes to moros |
 |---|---|---|---|

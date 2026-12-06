@@ -26,11 +26,17 @@ REPO = Path(__file__).resolve().parent.parent
 
 # Each pattern names a user-specific root. `/app` and other container-absolute paths are portable
 # and deliberately absent.
+# A home path starts where a path starts: at the beginning of a value, after a space, a quote, `=`
+# or `:`. One that follows a path character is the middle of something else -- a URL such as
+# `https://panoramaweb.org/project/home/...` (a data resource's address in the vocabulary, which
+# failed this check from 2026-11-25 until the lookbehind was added) -- and names no machine.
+_PATH_START = r"(?<![A-Za-z0-9._~-])"
+
 PATTERNS = {
     # These literals do not trip the check on this file: a match needs a real path segment
     # after the slash, and a character class is not one.
-    "unix home": re.compile(r"/home/[A-Za-z0-9._-]+"),
-    "macOS home": re.compile(r"/Users/[A-Za-z0-9._-]+"),
+    "unix home": re.compile(_PATH_START + r"/home/[A-Za-z0-9._-]+"),
+    "macOS home": re.compile(_PATH_START + r"/Users/[A-Za-z0-9._-]+"),
     "windows drive": re.compile(r"\b[A-Za-z]:\\\\?[A-Za-z0-9._-]"),
 }
 
