@@ -88,8 +88,9 @@ MAX_ISSNS = 8
 DEFAULT_MAX_WORKERS = 48
 REQUEST_TIMEOUT = 180  # a PUB_YEAR count over Nature's 143k records took over a minute, measured
 PAGE_SIZE = 1000
-# Paging stays cheaper than the 30 bucket calls up to here (25 pages).
-PAGE_MAX_TOTAL = 25_000
+# Up to here a journal is paged (at most 10 pages, one after another); above it, its ~30 counts run in
+# parallel and finish sooner. At 22,000 records, paging also came back ~1% short on 2026-12-06.
+PAGE_MAX_TOTAL = 10_000
 
 
 # -- the cutoff ---------------------------------------------------------------------------------
@@ -286,12 +287,14 @@ def count_journal(count: Callable[[str], int], row: dict[str, Any], as_of: dict[
             raise SumMismatch(f"{row['key']}: paging returned {len(years):,} records, total is {total:,}")
         by_year = tally_years(years, buckets)
     else:
-        by_year = {}
-        for bucket in buckets:
-            by_year[bucket] = count(bucket_query(base, bucket))
-            calls += 1
-        dated = count(dated_query(base))
-        calls += 1
+        # In parallel: a large journal's ~30 calls one after another took ~25 minutes with Europe
+        # PMC at ~45 s a call (2026-12-06), so the last few journals held up the whole run.
+        queries = [bucket_query(base, b) for b in buckets] + [dated_query(base)]
+        with ThreadPoolExecutor(max_workers=len(queries)) as pool:
+            answers = list(pool.map(count, queries))
+        calls += len(queries)
+        by_year = dict(zip(buckets, answers[:-1]))
+        dated = answers[-1]
         parts = sum(by_year.values())
         if dated > total + SUM_SLACK or _off(parts, dated):
             raise SumMismatch(f"{row['key']}: year buckets sum to {parts:,}; {dated:,} of "
