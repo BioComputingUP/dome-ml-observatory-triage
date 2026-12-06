@@ -95,3 +95,5 @@ The source code is MIT ([`LICENSE`](LICENSE)). The curation criteria, prompts, v
 documentation, and the decisions and rationales the pipeline produces are CC BY 4.0;
 [`LICENSING.md`](LICENSING.md) says which is which. Bibliographic metadata and abstracts come from
 Europe PMC and keep their own terms. Cite with [`CITATION.cff`](CITATION.cff).
+
+To report a security problem, see [`SECURITY.md`](SECURITY.md).
