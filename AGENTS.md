@@ -165,7 +165,8 @@ field.
 `observatory-ws` serves stored documents whole, minus what `PUBLIC_RECORD_PROJECTION`
 (`observatory-ws/src/records/schemas/record.schema.ts`) withholds -- today `enrichment_history`. A new
 top-level field that is internal provenance rather than published metadata must be added there in the
-same release, or the API serves it.
+same release, or the API serves it. The Zenodo archive leaves out the same fields (`WITHHELD_FIELDS` in
+`scripts/zenodo_archive.py`), and `check_alignment.py` fails when the two lists differ.
 From v1.10.0 the database also holds `JournalTotals`: one document per journal key
 (`publication_metadata.journal_ids.key`), recording each journal's whole Europe PMC output at the
 corpus cutoff. Its shape is authored in `mongo_landscape_export/scripts/journal_totals_schema.py` and
@@ -244,6 +245,12 @@ DCAT and schema.org, by `build_release_metadata.py` ([docs/release_metadata.md](
   `<batch>_known_under_older_id.csv`; `verify_corpus.py` fails while a removable duplicate is in the
   corpus; `resolve_duplicates.py` removes one, keeping the copy whose `_id` is minted from the group's
   identifiers combined, which is the id the next fetch will mint.
+- **The first Zenodo archive made after `enrichment_history` existed carried it on every record**
+  (2026-12-06, caught in the unpublished draft). The API had withheld the field since schema 1.8.0;
+  the archive script predated it and exported documents whole, under a description that said they were
+  the records the API serves. A published version cannot be taken back. The archive now projects out
+  `WITHHELD_FIELDS`, and `check_alignment.py` compares that list with the API's. Before publishing a
+  version, read one record of the draft.
 - **A fetch stopped paging early and nothing noticed** (2026-09-03: 148,815 records recorded for
   2026-01-01..09-03, where at least 164,626 matched that query unchanged; about 36,700 papers never
   reached moros). Every window is now compared with Europe PMC's own `hitCount` and refused when it

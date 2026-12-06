@@ -78,6 +78,9 @@ def pair(tmp_path):
            f"const FALLBACK_SCHEMA_VERSION = '{VERSION}';\n")
     _write(obs / "observatory-ui/src/app/core/schema-links.ts",
            f"export const FALLBACK_SCHEMA_VERSION = '{VERSION}';\n")
+    _write(obs / "observatory-ws/src/records/schemas/record.schema.ts",
+           "export const PUBLIC_RECORD_PROJECTION = { enrichment_history: 0 } as const;\n")
+    _write(repo / "scripts/zenodo_archive.py", 'WITHHELD_FIELDS = ("enrichment_history",)\n')
 
     snapshot = repo / "schema/observatory_release"
     shutil.copytree(release, snapshot / f"v{VERSION}")
@@ -141,6 +144,28 @@ def test_a_stale_fallback_constant(pair):
     _write(obs / "observatory-ui/src/app/core/schema-links.ts",
            "export const FALLBACK_SCHEMA_VERSION = '1.5.1';\n")
     _one(pair, "schema-links.ts FALLBACK_SCHEMA_VERSION is 1.5.1")
+
+
+def test_a_field_the_api_withholds_but_the_archive_would_publish(pair):
+    # A published Zenodo version cannot be taken back, so this is the direction that matters.
+    _, obs = pair
+    _write(obs / "observatory-ws/src/records/schemas/record.schema.ts",
+           "export const PUBLIC_RECORD_PROJECTION = {\n  enrichment_history: 0,\n"
+           "  'review_notes': 0,\n} as const;\n")
+    _one(pair, "the API withholds but the Zenodo archive would publish: review_notes")
+
+
+def test_a_field_the_archive_withholds_but_the_api_serves(pair):
+    repo, _ = pair
+    _write(repo / "scripts/zenodo_archive.py",
+           'WITHHELD_FIELDS = ("enrichment_history", "review_notes")\n')
+    _one(pair, "the Zenodo archive withholds but the API serves: review_notes")
+
+
+def test_a_public_projection_that_cannot_be_found(pair):
+    _, obs = pair
+    (obs / "observatory-ws/src/records/schemas/record.schema.ts").unlink()
+    _one(pair, "PUBLIC_RECORD_PROJECTION not found")
 
 
 def test_a_release_without_a_changelog_entry(pair):

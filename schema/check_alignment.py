@@ -30,6 +30,11 @@ FALLBACK_CONSTANT_FILES = (
     "observatory-ui/src/app/core/schema-links.ts",
 )
 FALLBACK_RE = re.compile(r"FALLBACK_SCHEMA_VERSION\s*=\s*['\"]([^'\"]+)['\"]")
+# The top-level fields the API never serves. The Zenodo archive is described as the records the API's
+# export serves, so scripts/zenodo_archive.py's WITHHELD_FIELDS has to name the same ones.
+PUBLIC_PROJECTION_FILE = "observatory-ws/src/records/schemas/record.schema.ts"
+PUBLIC_PROJECTION_RE = re.compile(r"PUBLIC_RECORD_PROJECTION\s*=\s*\{([^}]*)\}")
+PROJECTED_OUT_RE = re.compile(r"['\"]?([A-Za-z_][\w.]*)['\"]?\s*:\s*0\b")
 
 
 class Authored:
@@ -46,6 +51,8 @@ class Authored:
         # Owns WRITE_MODES, where each release's migration mode is declared.
         self.moros_write = repo / "moros_pipeline" / "scripts" / "moros_write.py"
         self.snapshot = repo / "schema" / "observatory_release"
+        # Owns WITHHELD_FIELDS, the top-level fields the Zenodo archive leaves out.
+        self.zenodo_archive = repo / "scripts" / "zenodo_archive.py"
         # From v1.7.0 the published modelling vocabularies are enrichment prompt e3's
         # (curation_criteria/e3/; e3 is the production prompt), a strict superset of e2's and e1's,
         # so every stored value -- e1-, e2- or e3-enriched -- is in the release. The domain (EDAM)
@@ -250,6 +257,26 @@ def static_problems(repo: Path, obs: Path, say: Callable[[str], None] = print) -
         elif m.group(1).lstrip("v") != published_version:
             problems.append(f"{rel} FALLBACK_SCHEMA_VERSION is {m.group(1)}, CURRENT is "
                             f"{published_version}")
+
+    projection_file = obs / PUBLIC_PROJECTION_FILE
+    m = PUBLIC_PROJECTION_RE.search(projection_file.read_text(encoding="utf-8")) \
+        if projection_file.exists() else None
+    if m is None:
+        problems.append(f"PUBLIC_RECORD_PROJECTION not found in {PUBLIC_PROJECTION_FILE}")
+    elif not authored.zenodo_archive.exists():
+        problems.append(f"scripts/zenodo_archive.py not found: {authored.zenodo_archive}")
+    else:
+        api_withholds = set(PROJECTED_OUT_RE.findall(m.group(1)))
+        archive_withholds = set(authored_tuple(authored.zenodo_archive, "WITHHELD_FIELDS"))
+        say(f"withheld fields: API {sorted(api_withholds)}, Zenodo archive {sorted(archive_withholds)}")
+        if api_withholds - archive_withholds:
+            problems.append("fields the API withholds but the Zenodo archive would publish: "
+                            + ", ".join(sorted(api_withholds - archive_withholds))
+                            + " -> add them to WITHHELD_FIELDS in scripts/zenodo_archive.py")
+        if archive_withholds - api_withholds:
+            problems.append("fields the Zenodo archive withholds but the API serves: "
+                            + ", ".join(sorted(archive_withholds - api_withholds))
+                            + f" -> add them to PUBLIC_RECORD_PROJECTION in {PUBLIC_PROJECTION_FILE}")
 
     for published_name, authored_path in authored.vocabs.items():
         p = release / "vocab" / published_name

@@ -21,6 +21,9 @@ counted and hashed locally. A version draft this run created is deleted if anyth
 (`--keep-draft` keeps it for inspection). A draft already open on Zenodo is never reused or deleted
 -- it may be a hand edit -- so the run stops and says so. A published version is never touched.
 
+What is archived is what the API's export serves: the stored document without the top-level fields
+in `WITHHELD_FIELDS`, which are internal provenance the Observatory publishes nowhere.
+
 Access: a version inherits the record's access. An embargo whose date has passed becomes open. A
 record still `restricted` (the placeholder state) refuses to publish until `--embargo-until` or
 `--open` says what the files should be.
@@ -57,6 +60,12 @@ sys.path.insert(0, str(REPO / "mongo_landscape_export" / "scripts"))
 
 from journal_totals_schema import JOURNAL_TOTALS_COLLECTION  # noqa: E402
 from moros_client import Moros  # noqa: E402
+
+# Top-level fields that are internal provenance, not part of the published record. The Observatory's
+# API withholds the same ones (PUBLIC_RECORD_PROJECTION in the sibling's
+# observatory-ws/src/records/schemas/record.schema.ts), and a published version cannot be taken
+# back, so the two lists have to agree: schema/check_alignment.py fails when they do not.
+WITHHELD_FIELDS = ("enrichment_history",)
 
 ZENODO = "https://zenodo.org"
 BASE_RECORD_ID = 22259906  # the record's first version; its concept is 22259905
@@ -235,13 +244,16 @@ class _Hashing:
         self.raw.flush()
 
 
-def export(moros: Moros, path: Path, limit: int | None) -> dict:
+def export(moros: Moros, path: Path, limit: int | None, withheld: tuple[str, ...] = ()) -> dict:
     """Every document, `_id` order, one JSON object per line, gzipped with mtime 0 so the same
     corpus always produces the same bytes. Hashes both the lines and the compressed file as they
-    are written: the 3 GB of uncompressed JSON never exists on disk."""
+    are written: the 3 GB of uncompressed JSON never exists on disk. `withheld` names top-level
+    fields the server leaves out of every document."""
     lines = hashlib.sha256()
     n = raw_bytes = 0
-    cursor = moros.collection.find({}, sort=[("_id", 1)], batch_size=2_000, limit=limit or 0)
+    projection = {field: 0 for field in withheld} or None
+    cursor = moros.collection.find({}, projection=projection, sort=[("_id", 1)], batch_size=2_000,
+                                   limit=limit or 0)
     with path.open("wb") as out:
         hashed = _Hashing(out)
         with gzip.GzipFile(filename="", mode="wb", fileobj=hashed, mtime=0, compresslevel=6) as gz:
@@ -316,6 +328,7 @@ def access_fields(current: dict, embargo_until: date | None, open_now: bool, tod
 def description(fig: dict, schema_file: str, totals_file: str | None = None, vocab_files: int = 0) -> str:
     counts = fig["classification_counts"]
     totals = fig.get("journal_totals")
+    withheld = ", ".join(f"<code>{field}</code>" for field in WITHHELD_FIELDS)
     extra = ""
     if totals_file and totals:
         extra += (f"<p><code>{totals_file}</code> holds one line per journal ({totals['journals']:,} journals): "
@@ -338,8 +351,9 @@ def description(fig: dict, schema_file: str, totals_file: str | None = None, voc
         f"records <a href=\"{OBSERVATORY}/api/export\">{OBSERVATORY}/api/export</a> serves; "
         f"<code>{SIDECAR}</code>, with the counts and the sha256 of every file; and "
         f"<code>{schema_file}</code>, the record schema (v{fig['schema_version']}) the records "
-        f"follow. Each version of this record is one corpus release; the concept DOI always "
-        f"resolves to the latest.</p>"
+        f"follow. As from the API, a record is the stored document without {withheld}, which the "
+        f"schema describes as internal provenance. Each version of this record is one corpus "
+        f"release; the concept DOI always resolves to the latest.</p>"
         f"{extra}"
         f"<p>Licence: the screening decisions, rationales, enrichment tags, vocabularies, schema and "
         f"statistics this project adds are CC BY 4.0. The bibliographic metadata and abstracts "
@@ -431,7 +445,7 @@ def run(args: argparse.Namespace) -> None:
         OUT_DIR.mkdir(parents=True, exist_ok=True)
         corpus = OUT_DIR / f"dome-observatory-corpus-{fig['version']}.jsonl.gz"
         print(f"zenodo_archive: exporting to {corpus}" + (f" (--limit {args.limit})" if args.limit else ""))
-        exported = export(moros, corpus, args.limit)
+        exported = export(moros, corpus, args.limit, WITHHELD_FIELDS)
         # The journal totals are a few thousand small documents: always exported whole, whatever
         # --limit says about the corpus.
         totals_file = totals_exported = None
@@ -463,6 +477,7 @@ def run(args: argparse.Namespace) -> None:
                         + ", read-only",
               "generated_by": f"dome-ml-observatory-triage scripts/zenodo_archive.py @ {git_head()}",
               "format": "JSON Lines, UTF-8, gzip: one complete record per line, _id order, as GET /api/export serves them",
+              "withheld_fields": list(WITHHELD_FIELDS),
               "files": files,
               "uncompressed": {"bytes": exported["uncompressed_bytes"], "sha256": exported["uncompressed_sha256"]}}
     if args.limit:

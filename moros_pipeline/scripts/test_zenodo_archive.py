@@ -144,6 +144,29 @@ def test_the_export_is_one_record_per_line_in_id_order_and_its_hashes_are_true(t
     assert result["md5"] == za.file_digest(out)["md5"]
 
 
+def test_the_corpus_export_asks_the_server_to_leave_the_withheld_fields_out(tmp_path):
+    # enrichment_history is internal provenance: the API never serves it, and the first archive
+    # written after it existed carried it on every record until the draft was checked (2026-12-06).
+    moros = _Moros([{"_id": "a"}])
+    za.export(moros, tmp_path / "corpus.jsonl.gz", None, za.WITHHELD_FIELDS)
+    assert "enrichment_history" in za.WITHHELD_FIELDS
+    assert moros.collection.kwargs["projection"] == {field: 0 for field in za.WITHHELD_FIELDS}
+
+
+def test_an_export_with_nothing_withheld_sends_no_projection(tmp_path):
+    # The journal totals are published whole. An empty projection document would mean the same to
+    # the server; None says it plainly.
+    moros = _Moros([{"_id": "a"}])
+    za.export(moros, tmp_path / "totals.jsonl.gz", None)
+    assert moros.collection.kwargs["projection"] is None
+
+
+def test_the_description_says_which_fields_the_records_leave_out():
+    text = za.description({"version": "2026-12-06", "record_count": 1, "schema_version": "1.10.0",
+                           "classification_counts": {"positive": 1}}, "schema.json")
+    assert "without " + ", ".join(f"<code>{field}</code>" for field in za.WITHHELD_FIELDS) in text
+
+
 def test_the_same_corpus_always_produces_the_same_bytes(tmp_path):
     docs = [{"_id": "a"}]
     one, two = tmp_path / "1.gz", tmp_path / "2.gz"
