@@ -71,6 +71,15 @@ selection; response surface methodology → `statistics` (102).
 **Domain terms** (rare; listed, not recommended on their own): Rehabilitation medicine (4),
 Ophthalmology (1), Geology (1, out of scope). EDAM ids to confirm against EDAM 1.25 before any use.
 
+## Domain terms (`proposed_domain_terms`)
+
+Re-measured 2026-12-06 over all three e3 cohorts (363,946 records). Synonyms and spellings of existing
+labels are no longer candidates: ingestion cleaning c2 maps them (`curation_criteria/cleaning/c2_aliases.json`;
+`Ophthalmology` is there, as EDAM's own label is `Opthalmology`). What is left has no topic in EDAM v1.25:
+`Rehabilitation medicine` 18, `Computer vision` 8, `Psychology` 5, `Neuroscience` 4 (only a broad synonym
+of Neurobiology), `Food science` 3, `Geology` 1. None justifies a vocabulary change (a new prompt version)
+on its own. Each `proposed_terms` entry also carries `batch3_all_remaining` tag counts.
+
 ## How to adopt any of this
 
 It is a new prompt version, never an edit to e3 (AGENTS.md rule 1). Follow how e3 was built on e2

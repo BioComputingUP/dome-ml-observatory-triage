@@ -25,9 +25,11 @@ Two shape details the event log does not share with the document:
 
 Two things happen on the way in, both deterministic and both recorded on the document (schema v1.8.0):
 
-- **Vocabulary cleaning** (`enrichment_clean.py`, rule set `c1`): a closed-vocabulary value the parser
-  flagged but kept is moved to its right field, trimmed to the cap or dropped, and each change is
-  appended to `llm_enrichment.vocab_violations` as `cleaned:c1:...`. The events file is never edited.
+- **Vocabulary cleaning** (`enrichment_clean.py`, rule set `c2` by default, `--ruleset c1` for the
+  first e3 load's rules): a closed-vocabulary value the parser flagged but kept is mapped to its label
+  through the reviewed alias map (c2), moved to its right field, trimmed to the cap or dropped, and each
+  change is appended to `llm_enrichment.vocab_violations` as `cleaned:<ruleset>:...`. The events file
+  is never edited.
 - **History**: a document that already holds an enrichment from a different prompt or batch keeps it.
   The old `llm_enrichment` group and its `content_filters` enrichment values are appended to
   `enrichment_history` before the new values are set; the observatory reads only the current one.
@@ -44,6 +46,7 @@ enrichment is worse than none.
     python3 load_enrichment.py --events ... --confirm
     python3 load_enrichment.py --events a_events.csv b_events.csv ... --confirm   # one run per file
     python3 load_enrichment.py --clean-existing [--confirm]
+    python3 load_enrichment.py --events ... --ruleset c1     # reproduce the 2026-11-20 load's cleaning
 """
 
 from __future__ import annotations
@@ -55,7 +58,7 @@ import sys
 from pathlib import Path
 from typing import Any, Iterator
 
-from enrichment_clean import RULESET, Vocab, clean_fields, clean_values, load_vocab
+from enrichment_clean import RULESET, RULESETS, Vocab, clean_fields, clean_values, load_vocab
 from moros_client import ID_FIELD, Moros
 from moros_write import REPORT_DIR, SafeWriter, new_run_id, record_modified_stamp
 
@@ -303,7 +306,7 @@ def _gate(moros: Moros, run_id: str) -> None:
         raise SystemExit(f"[{run_id}] {problem}")
 
 
-def run(events_path: Path, confirm: bool, limit: int | None) -> None:
+def run(events_path: Path, confirm: bool, limit: int | None, ruleset: str = RULESET) -> None:
     if not events_path.exists():
         raise SystemExit(f"{events_path} does not exist")
     run_id = new_run_id("load_enrichment")
@@ -317,7 +320,7 @@ def run(events_path: Path, confirm: bool, limit: int | None) -> None:
         print(f"[{run_id}] nothing to do.")
         return
 
-    vocab = load_vocab()
+    vocab = load_vocab(ruleset=ruleset)
     with Moros.from_env() as moros:
         _gate(moros, run_id)
         writer = SafeWriter(moros, mode="enrichment", run_id=run_id, dry_run=not confirm)
@@ -332,7 +335,7 @@ def run(events_path: Path, confirm: bool, limit: int | None) -> None:
 
         updates, prep, rows = prepare(updates, current, vocab, writer.stamp or record_modified_stamp())
         cleaning_path = write_cleaning_rows(run_id, rows)
-        print(f"[{run_id}] cleaning {RULESET} (vocab {vocab.sha256[:12]}): {prep['cleaned_documents']:,} "
+        print(f"[{run_id}] cleaning {vocab.ruleset} (vocab {vocab.sha256[:12]}): {prep['cleaned_documents']:,} "
               f"documents, {prep['cleaning_changes']:,} changes"
               + (f" -> {cleaning_path}" if cleaning_path else ""))
         print(f"[{run_id}] superseding an existing enrichment (kept in {HISTORY_PATH}): {prep['superseded']:,}")
@@ -346,7 +349,7 @@ def run(events_path: Path, confirm: bool, limit: int | None) -> None:
         writer.write_report({
             "events_file": str(events_path), "event_stats": stats,
             "documents_updated": len(updates), "ids_not_found": len(absent),
-            "cleaning": {"ruleset": RULESET, "vocab_sha256": vocab.sha256, **prep,
+            "cleaning": {"ruleset": vocab.ruleset, "vocab_sha256": vocab.sha256, **prep,
                          "rows": str(cleaning_path) if cleaning_path else None},
             "result": result.as_dict(), "enriched_before": before, "enriched_after": after,
         })
@@ -355,11 +358,11 @@ def run(events_path: Path, confirm: bool, limit: int | None) -> None:
                   f"the enrichment-coverage banner and facets pick this up.")
 
 
-def clean_existing(confirm: bool, limit: int | None) -> None:
-    """Applies cleaning `c1` to the enrichment already stored in moros. Writes only documents whose
+def clean_existing(confirm: bool, limit: int | None, ruleset: str = RULESET) -> None:
+    """Applies cleaning (`--ruleset`, default c2) to the enrichment already stored in moros. Writes only documents whose
     closed-vocabulary values change, through the same `enrichment` allowlist."""
     run_id = new_run_id("clean_existing_enrichment")
-    vocab = load_vocab()
+    vocab = load_vocab(ruleset=ruleset)
     with Moros.from_env() as moros:
         _gate(moros, run_id)
         writer = SafeWriter(moros, mode="enrichment", run_id=run_id, dry_run=not confirm)
@@ -384,12 +387,12 @@ def clean_existing(confirm: bool, limit: int | None) -> None:
                 break
         cleaning_path = write_cleaning_rows(run_id, rows)
         print(f"[{run_id}] scanned {scanned:,} enriched documents; {len(updates):,} change under cleaning "
-              f"{RULESET} ({len(rows):,} changes)" + (f" -> {cleaning_path}" if cleaning_path else ""))
+              f"{vocab.ruleset} ({len(rows):,} changes)" + (f" -> {cleaning_path}" if cleaning_path else ""))
         if not updates:
             print(f"[{run_id}] nothing to do.")
             return
         result = writer.apply(updates)
-        writer.write_report({"mode": "clean_existing", "ruleset": RULESET, "vocab_sha256": vocab.sha256,
+        writer.write_report({"mode": "clean_existing", "ruleset": vocab.ruleset, "vocab_sha256": vocab.sha256,
                              "scanned": scanned, "documents_updated": len(updates),
                              "rows": str(cleaning_path) if cleaning_path else None,
                              "result": result.as_dict()})
@@ -400,15 +403,17 @@ def main() -> None:
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument("--events", type=Path, nargs="+", help="One or more events files; one run each.")
     target.add_argument("--clean-existing", action="store_true",
-                        help=f"Apply cleaning {RULESET} to the enrichment already in moros.")
+                        help="Apply cleaning to the enrichment already in moros.")
     parser.add_argument("--confirm", action="store_true", help="Actually write. Off by default.")
     parser.add_argument("--limit", type=int, default=None)
+    parser.add_argument("--ruleset", choices=RULESETS, default=RULESET,
+                        help=f"Ingestion cleaning rule set (default {RULESET}; c1 reproduces the 2026-11-20 load).")
     args = parser.parse_args()
     if args.clean_existing:
-        clean_existing(args.confirm, args.limit)
+        clean_existing(args.confirm, args.limit, args.ruleset)
         return
     for events in args.events:
-        run(events, args.confirm, args.limit)
+        run(events, args.confirm, args.limit, args.ruleset)
 
 
 if __name__ == "__main__":

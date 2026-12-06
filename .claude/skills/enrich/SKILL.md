@@ -94,7 +94,7 @@ Then, on the laptop with moros, ask **"Merge these into moros?"**. On a yes:
 - `sha256sum -c SHA256SUMS`;
 - hand the events files to `moros-write` section B: the audit and gap list, then `load_enrichment.py`
   (dry run, `--limit 50 --confirm`, `--confirm`). The loader cleans closed-vocabulary values (rule set
-  `c1`) and keeps any enrichment it supersedes in `enrichment_history`; both are scripted, not judged here.
+  `c2` by default) and keeps any enrichment it supersedes in `enrichment_history`; both are scripted, not judged here.
 
 The loader refuses every events file until moros is at schema 1.8.0.
 

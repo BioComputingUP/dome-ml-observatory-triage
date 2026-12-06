@@ -30,8 +30,10 @@ repositories is tracked as issues on the sibling:
    - `curation_criteria/e3/` and `src/dome_triage/llm_classify/enrichment_e3.py` (enrichment prompt
      `e3`, **the production prompt** since 2026-11-16, GLM-5.3-Flash on the EMBL-EBI gateway, vocab
      sha256 `3b9d119d…`; `curation_criteria/e3/PROVENANCE.md`, `docs/enrichment_ebi.md`);
-   - `moros_pipeline/scripts/enrichment_clean.py` (ingestion cleaning rule set `c1`: what happens to a
-     closed-vocabulary value the parser flagged; a new rule is a new rule set, `c2`, never an edit);
+   - `moros_pipeline/scripts/enrichment_clean.py` and `curation_criteria/cleaning/` (ingestion cleaning:
+     what happens to a closed-vocabulary value the parser flagged. Rule set `c1`, 2026-11-20; `c2`, the
+     default since 2026-12-06, adds the reviewed EDAM-based alias map `c2_aliases.json`. A new rule or
+     any change to the alias map is a new rule set, `c3`, never an edit; `--ruleset c1` reproduces c1);
    - `mongo_landscape_export/scripts/schema.py` (`SCHEMA_VERSION`, the document shape) and
      `pid.py` (the UUID5 `_id` rule);
    - `moros_pipeline/scripts/moros_write.py` (`WRITE_MODES`, the per-mode field allowlists, and
@@ -173,7 +175,8 @@ DCAT and schema.org, by `build_release_metadata.py` ([docs/release_metadata.md](
   wrote events as they came: 137 e1 documents carried terms such as `domain_tier3: Sequence analysis`
   (a tier-2 term), and 277 of the first 100,073 e3 records would have. The loader also set a new
   enrichment over an existing one with no trace of the old. Now every load runs `enrichment_clean.py`
-  (cleaning `c1`, each change recorded as `cleaned:c1:...` in `vocab_violations`) and appends any
+  (cleaning `c2`, each change recorded as `cleaned:c2:...` in `vocab_violations`; the first e3 load used
+  `c1`) and appends any
   superseded enrichment to `enrichment_history` (schema 1.8.0); `verify_corpus.py` fails on an
   off-vocabulary closed value. Keep cleaning in that one module and keep it deterministic.
 - **A pmid-only licence fetch left 74,472 documents at `license: null`** (68,103 had no pmid).

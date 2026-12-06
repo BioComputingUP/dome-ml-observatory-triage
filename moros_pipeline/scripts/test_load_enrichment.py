@@ -281,5 +281,13 @@ def test_the_loader_cleans_closed_values_and_reports_each_change():
     assert out["content_filters.domain_tier2"] == ["Bioinformatics", "Sequence analysis"]
     assert out["content_filters.domain_tier3"] == []
     assert stats["cleaned_documents"] == 1
-    assert rows == [(doc_id, "cleaned:c1:domain_tier3:moved_to_domain_tier2:Sequence analysis")]
-    assert out["llm_enrichment.vocab_violations"][-1].startswith("cleaned:c1:")
+    assert rows == [(doc_id, "cleaned:c2:domain_tier3:moved_to_domain_tier2:Sequence analysis")]
+    assert out["llm_enrichment.vocab_violations"][-1].startswith("cleaned:c2:")
+
+
+def test_the_loader_applies_the_c2_alias_map_by_default():
+    doc_id, fields = event_to_update({**E3, "domain_tier2": '["Endocrinology", "Ophthalmology"]'})
+    [(_, out)], stats, rows = _prepare([(doc_id, fields)], {})
+    assert out["content_filters.domain_tier2"] == ["Endocrinology and metabolism", "Opthalmology"]
+    assert rows == [(doc_id, "cleaned:c2:domain_tier2:alias:Endocrinology->Endocrinology and metabolism"),
+                    (doc_id, "cleaned:c2:domain_tier2:alias:Ophthalmology->Opthalmology")]

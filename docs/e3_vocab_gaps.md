@@ -4,6 +4,13 @@
 > `moros_pipeline/scripts/enrichment_clean.py` (rule set c1), applied by `load_enrichment.py` to every
 > event, and the generated gap list is [`enrichment_vocab_gaps.md`](enrichment_vocab_gaps.md). Read that
 > one before a load. This note stays as the reasoning behind `curation_criteria/candidates/`.
+>
+> **2026-12-06:** rule set **c2** (now the default) adds the reviewed alias map
+> [`curation_criteria/cleaning/c2_aliases.json`](../curation_criteria/cleaning/c2_aliases.json): EDAM v1.25
+> exact synonyms, spelling variants (rule 3's typo map above, extended) and narrow synonyms named in the
+> label. Over all three e3 cohorts it keeps 91 values that c1 dropped (`Endocrinology`,
+> `Ophthalmology` -> EDAM's `Opthalmology`, `Health science`, ...). Terms with no EDAM home stay dropped and
+> are listed in `curation_criteria/candidates/`.
 
 For: whoever merges the e3 enrichment events into moros (the ingestion laptop), and whoever picks
 up the vocabulary next. Written 2026-11-20, after the e3 production run finished. **Read this before

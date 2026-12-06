@@ -5,7 +5,8 @@
   "source": {
     "runs": [
       "moros_pipeline/output/enrichment_e3/core_bioinformatics (c01-c03)",
-      "moros_pipeline/output/enrichment_e3/batch2_high_impact (c01-c18)"
+      "moros_pipeline/output/enrichment_e3/batch2_high_impact (c01-c18)",
+      "events/batch3_all_remaining (c01-c27), runs repository commit 5d51cf2, measured 2026-12-06 for batch3_all_remaining counts"
     ],
     "backup": "private runs repository dome-observatory-enrichment-runs, events/<cohort>/ (commit c50dde2)",
     "prompt": {
@@ -82,7 +83,12 @@
             "year": "2026",
             "tagged_as": "Spiking Neural Network"
           }
-        ]
+        ],
+        "batch3_all_remaining": {
+          "tag_count": 344,
+          "records": 344,
+          "method": "exact lower-case match of the canonical, aliases or spellings already observed in the first two cohorts; new spellings are not counted"
+        }
       },
       "ontology_mappings": []
     },
@@ -137,7 +143,12 @@
             "year": "2017",
             "tagged_as": "extreme learning machine"
           }
-        ]
+        ],
+        "batch3_all_remaining": {
+          "tag_count": 794,
+          "records": 781,
+          "method": "exact lower-case match of the canonical, aliases or spellings already observed in the first two cohorts; new spellings are not counted"
+        }
       },
       "ontology_mappings": []
     },
@@ -189,7 +200,12 @@
             "year": "2022",
             "tagged_as": "Channel-Temporal Attention-Temporal Convolutional Network (CTA-TCN)"
           }
-        ]
+        ],
+        "batch3_all_remaining": {
+          "tag_count": 311,
+          "records": 310,
+          "method": "exact lower-case match of the canonical, aliases or spellings already observed in the first two cohorts; new spellings are not counted"
+        }
       },
       "ontology_mappings": []
     },
@@ -244,7 +260,12 @@
             "year": "2012",
             "tagged_as": "radial basis function neural network"
           }
-        ]
+        ],
+        "batch3_all_remaining": {
+          "tag_count": 461,
+          "records": 461,
+          "method": "exact lower-case match of the canonical, aliases or spellings already observed in the first two cohorts; new spellings are not counted"
+        }
       },
       "ontology_mappings": []
     },
@@ -299,7 +320,12 @@
             "year": "2025",
             "tagged_as": "reservoir computing"
           }
-        ]
+        ],
+        "batch3_all_remaining": {
+          "tag_count": 369,
+          "records": 367,
+          "method": "exact lower-case match of the canonical, aliases or spellings already observed in the first two cohorts; new spellings are not counted"
+        }
       },
       "ontology_mappings": []
     },
@@ -351,7 +377,12 @@
             "year": "2020",
             "tagged_as": "deep belief network"
           }
-        ]
+        ],
+        "batch3_all_remaining": {
+          "tag_count": 213,
+          "records": 213,
+          "method": "exact lower-case match of the canonical, aliases or spellings already observed in the first two cohorts; new spellings are not counted"
+        }
       },
       "ontology_mappings": []
     },
@@ -404,7 +435,12 @@
             "year": "2021",
             "tagged_as": "capsule network"
           }
-        ]
+        ],
+        "batch3_all_remaining": {
+          "tag_count": 139,
+          "records": 139,
+          "method": "exact lower-case match of the canonical, aliases or spellings already observed in the first two cohorts; new spellings are not counted"
+        }
       },
       "ontology_mappings": []
     },
@@ -460,7 +496,12 @@
             "year": "2025",
             "tagged_as": "vision-language model"
           }
-        ]
+        ],
+        "batch3_all_remaining": {
+          "tag_count": 209,
+          "records": 208,
+          "method": "exact lower-case match of the canonical, aliases or spellings already observed in the first two cohorts; new spellings are not counted"
+        }
       },
       "ontology_mappings": []
     },
@@ -512,7 +553,12 @@
             "year": "2021",
             "tagged_as": "ANFIS"
           }
-        ]
+        ],
+        "batch3_all_remaining": {
+          "tag_count": 506,
+          "records": 506,
+          "method": "exact lower-case match of the canonical, aliases or spellings already observed in the first two cohorts; new spellings are not counted"
+        }
       },
       "ontology_mappings": []
     },
@@ -563,7 +609,12 @@
             "year": "2023",
             "tagged_as": "Bayesian neural network"
           }
-        ]
+        ],
+        "batch3_all_remaining": {
+          "tag_count": 129,
+          "records": 129,
+          "method": "exact lower-case match of the canonical, aliases or spellings already observed in the first two cohorts; new spellings are not counted"
+        }
       },
       "ontology_mappings": []
     },
@@ -608,7 +659,12 @@
             "year": "2026",
             "tagged_as": "TabNet"
           }
-        ]
+        ],
+        "batch3_all_remaining": {
+          "tag_count": 192,
+          "records": 192,
+          "method": "exact lower-case match of the canonical, aliases or spellings already observed in the first two cohorts; new spellings are not counted"
+        }
       },
       "ontology_mappings": []
     },
@@ -651,7 +707,12 @@
             "year": "2019",
             "tagged_as": "AlexNet"
           }
-        ]
+        ],
+        "batch3_all_remaining": {
+          "tag_count": 618,
+          "records": 618,
+          "method": "exact lower-case match of the canonical, aliases or spellings already observed in the first two cohorts; new spellings are not counted"
+        }
       },
       "ontology_mappings": []
     },
@@ -700,7 +761,12 @@
             "year": "2025",
             "tagged_as": "Xception"
           }
-        ]
+        ],
+        "batch3_all_remaining": {
+          "tag_count": 553,
+          "records": 553,
+          "method": "exact lower-case match of the canonical, aliases or spellings already observed in the first two cohorts; new spellings are not counted"
+        }
       },
       "ontology_mappings": []
     },
@@ -754,7 +820,12 @@
             "year": "2025",
             "tagged_as": "ConvNeXt"
           }
-        ]
+        ],
+        "batch3_all_remaining": {
+          "tag_count": 194,
+          "records": 193,
+          "method": "exact lower-case match of the canonical, aliases or spellings already observed in the first two cohorts; new spellings are not counted"
+        }
       },
       "ontology_mappings": []
     },
@@ -807,7 +878,12 @@
           }
         ],
         "tag_count_including_deeplabcut": 182,
-        "deeplabcut_tags": 31
+        "deeplabcut_tags": 31,
+        "batch3_all_remaining": {
+          "tag_count": 317,
+          "records": 311,
+          "method": "exact lower-case match of the canonical, aliases or spellings already observed in the first two cohorts; new spellings are not counted"
+        }
       },
       "ontology_mappings": []
     },
@@ -862,7 +938,12 @@
             "year": "2022",
             "tagged_as": "RoBERTa"
           }
-        ]
+        ],
+        "batch3_all_remaining": {
+          "tag_count": 273,
+          "records": 268,
+          "method": "exact lower-case match of the canonical, aliases or spellings already observed in the first two cohorts; new spellings are not counted"
+        }
       },
       "ontology_mappings": []
     },
@@ -910,7 +991,12 @@
             "year": "2025",
             "tagged_as": "consensus clustering"
           }
-        ]
+        ],
+        "batch3_all_remaining": {
+          "tag_count": 861,
+          "records": 861,
+          "method": "exact lower-case match of the canonical, aliases or spellings already observed in the first two cohorts; new spellings are not counted"
+        }
       },
       "ontology_mappings": []
     },
@@ -965,7 +1051,12 @@
             "tagged_as": "clustering"
           }
         ],
-        "zenodo_basis": "mentions of 'cluster analysis' or 'unsupervised clustering' only; bare 'clustering' appears in far more abstracts"
+        "zenodo_basis": "mentions of 'cluster analysis' or 'unsupervised clustering' only; bare 'clustering' appears in far more abstracts",
+        "batch3_all_remaining": {
+          "tag_count": 2829,
+          "records": 2829,
+          "method": "exact lower-case match of the canonical, aliases or spellings already observed in the first two cohorts; new spellings are not counted"
+        }
       },
       "ontology_mappings": []
     },
@@ -1019,7 +1110,12 @@
             "year": "2024",
             "tagged_as": "particle swarm optimization"
           }
-        ]
+        ],
+        "batch3_all_remaining": {
+          "tag_count": 907,
+          "records": 906,
+          "method": "exact lower-case match of the canonical, aliases or spellings already observed in the first two cohorts; new spellings are not counted"
+        }
       },
       "ontology_mappings": []
     },
@@ -1071,7 +1167,12 @@
             "year": "2023",
             "tagged_as": "Bayesian optimization"
           }
-        ]
+        ],
+        "batch3_all_remaining": {
+          "tag_count": 553,
+          "records": 553,
+          "method": "exact lower-case match of the canonical, aliases or spellings already observed in the first two cohorts; new spellings are not counted"
+        }
       },
       "ontology_mappings": []
     },
@@ -1125,7 +1226,12 @@
             "year": "2026",
             "tagged_as": "Hybrid Ant-Grey Wolf Optimization (HAGWO)"
           }
-        ]
+        ],
+        "batch3_all_remaining": {
+          "tag_count": 146,
+          "records": 146,
+          "method": "exact lower-case match of the canonical, aliases or spellings already observed in the first two cohorts; new spellings are not counted"
+        }
       },
       "ontology_mappings": []
     },
@@ -1177,7 +1283,12 @@
             "year": "2019",
             "tagged_as": "adaptive differential evolution"
           }
-        ]
+        ],
+        "batch3_all_remaining": {
+          "tag_count": 157,
+          "records": 156,
+          "method": "exact lower-case match of the canonical, aliases or spellings already observed in the first two cohorts; new spellings are not counted"
+        }
       },
       "ontology_mappings": []
     }
@@ -1584,23 +1695,72 @@
     {
       "label": "Rehabilitation medicine",
       "tier": "domain_tier2",
+      "by_tier": {
+        "domain_tier2": 18
+      },
       "edam_id": null,
-      "seen": 4,
-      "note": "Model put it in tier 2; not in the domain vocab. EDAM id to confirm against EDAM 1.25 before adoption. Too rare to justify a vocab change on its own."
+      "seen": 18,
+      "note": "No EDAM v1.25 topic. Seen in every e3 cohort; the most frequent term with no home. Needs an EDAM-aligned decision (EDAM has none) before e4."
     },
     {
-      "label": "Ophthalmology",
+      "label": "Computer vision",
       "tier": "domain_tier2",
+      "by_tier": {
+        "domain_tier2": 7,
+        "domain_tier3": 1
+      },
       "edam_id": null,
-      "seen": 1,
-      "note": "EDAM id to confirm. Rare."
+      "seen": 8,
+      "note": "No EDAM v1.25 topic; a method area rather than a life-science domain. Not recommended."
+    },
+    {
+      "label": "Psychology",
+      "tier": "domain_tier2",
+      "by_tier": {
+        "domain_tier1": 1,
+        "domain_tier2": 4
+      },
+      "edam_id": null,
+      "seen": 5,
+      "note": "No EDAM v1.25 topic (Psychiatry is in the vocab)."
+    },
+    {
+      "label": "Neuroscience",
+      "tier": "domain_tier1",
+      "by_tier": {
+        "domain_tier1": 2,
+        "domain_tier2": 2
+      },
+      "edam_id": null,
+      "seen": 4,
+      "note": "EDAM v1.25 lists it only as a BROAD synonym of Neurobiology (topic_3304), so c2 does not map it."
+    },
+    {
+      "label": "Food science",
+      "tier": "domain_tier2",
+      "by_tier": {
+        "domain_tier2": 3
+      },
+      "edam_id": null,
+      "seen": 3,
+      "note": "No EDAM v1.25 topic. Rare."
     },
     {
       "label": "Geology",
       "tier": "domain_tier2",
+      "by_tier": {
+        "domain_tier2": 1
+      },
       "edam_id": null,
       "seen": 1,
       "note": "Outside the life-science scope of the vocab; listed for completeness, not recommended."
     }
-  ]
+  ],
+  "proposed_domain_terms_resolved": [
+    {
+      "label": "Ophthalmology",
+      "resolved": "2026-12-06: ingestion cleaning c2 maps it to the vocabulary's own EDAM v1.25 label 'Opthalmology' (topic_3417), see curation_criteria/cleaning/c2_aliases.json; 12 tags across the three cohorts. No vocabulary change needed."
+    }
+  ],
+  "proposed_domain_terms_measured": "2026-12-06 over all three e3 cohorts (363,946 records), counted on the events (before cleaning); terms that c2's alias map resolves are not listed."
 }

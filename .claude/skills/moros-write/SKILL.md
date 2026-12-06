@@ -102,9 +102,12 @@ python3 load_enrichment.py --clean-existing                          # dry run, 
 ```
 
 What the loader does to every event, deterministically:
-- **Cleaning `c1`** (`enrichment_clean.py`): closed-vocabulary values the parser flagged but kept are
-  moved to their right field, trimmed to the cap or dropped. Each change is appended to
-  `llm_enrichment.vocab_violations` as `cleaned:c1:...` and listed in `../output/<run_id>.cleaning.csv`.
+- **Cleaning `c2`** (`enrichment_clean.py`, the default; `--ruleset c1` reproduces the 2026-11-20 rules):
+  closed-vocabulary values the parser flagged but kept are mapped to their label through the reviewed
+  alias map `curation_criteria/cleaning/c2_aliases.json`, moved to their right field, trimmed to the cap
+  or dropped. Each change is appended to `llm_enrichment.vocab_violations` as `cleaned:c2:...` and listed
+  in `../output/<run_id>.cleaning.csv`. Extending the alias map is a new rule set (c3): see the file's
+  `acceptance` block for what qualifies.
   The events file is never edited.
 - **History**: a document that already holds an enrichment from another prompt or batch keeps it in
   `enrichment_history` (oldest first) before the new values are set. The dry run reports how many

@@ -1,0 +1,258 @@
+{
+  "ruleset": "c2",
+  "description": "Reviewed aliases applied by ingestion cleaning c2 (moros_pipeline/scripts/enrichment_clean.py): a value an enrichment returned that is not a label of the current release vocabularies but names one of their terms. c2 = c1 plus this map; c1 stays reproducible with --ruleset c1. Changing this file is a new rule set (c3), never an edit.",
+  "decided": "2026-12-06, from the dropped_unknown values of every e3 cohort (core_bioinformatics, batch2_high_impact, batch3_all_remaining; 363,946 records).",
+  "edam_release": "1.25 (EDAM_stable.owl sha256 af29132f641b5f4096d9d7659ee9450c75b1ef56471a7c35e3175d1228324f48, the release domain_vocab.json was built from)",
+  "acceptance": {
+    "edam_exact_synonym": "the value is an EDAM v1.25 hasExactSynonym of the target term (case-insensitive; a plural counts).",
+    "spelling": "the value is the target label with a typo, US/British spelling, singular/plural, '&' or a missing comma or hyphen.",
+    "named_in_label": "the value is an EDAM v1.25 narrow synonym of the target term AND is itself named in the target's label (Endocrinology in 'Endocrinology and metabolism'), so tagging the containing topic loses nothing the label does not already say."
+  },
+  "rejected": "Everything else stays dropped_unknown. In particular EDAM narrow synonyms not named in the label (Mass spectrometry -> Proteomics experiment, Radiology -> Medical imaging, Cancer -> Oncology, Neural networks -> Machine learning), method names in a domain tier (Deep learning, Feature selection), diseases (Diabetes mellitus), and terms with no EDAM home in this vocabulary (Rehabilitation medicine, Computer vision, Psychology, Food science): see curation_criteria/candidates/.",
+  "aliases": [
+    {
+      "group": "domain",
+      "value": "Endocrinology",
+      "label": "Endocrinology and metabolism",
+      "basis": "named_in_label",
+      "edam_id": "topic_3407",
+      "count_2026_12_06": 22,
+      "note": "EDAM narrow synonym of topic_3407, and the first half of its label"
+    },
+    {
+      "group": "domain",
+      "value": "Endocrinology & metabolism",
+      "label": "Endocrinology and metabolism",
+      "basis": "spelling",
+      "edam_id": "topic_3407",
+      "count_2026_12_06": 1,
+      "note": "'&' for 'and'"
+    },
+    {
+      "group": "domain",
+      "value": "Ophthalmology",
+      "label": "Opthalmology",
+      "basis": "spelling",
+      "edam_id": "topic_3417",
+      "count_2026_12_06": 12,
+      "note": "EDAM v1.25's own label is spelled 'Opthalmology'"
+    },
+    {
+      "group": "domain",
+      "value": "Health science",
+      "label": "Biomedical science",
+      "basis": "edam_exact_synonym",
+      "edam_id": "topic_3344",
+      "count_2026_12_06": 7
+    },
+    {
+      "group": "domain",
+      "value": "Health sciences",
+      "label": "Biomedical science",
+      "basis": "edam_exact_synonym",
+      "edam_id": "topic_3344",
+      "count_2026_12_06": 1,
+      "note": "plural of the EDAM exact synonym 'Health science'"
+    },
+    {
+      "group": "domain",
+      "value": "Clinical medicine",
+      "label": "Medicine",
+      "basis": "edam_exact_synonym",
+      "edam_id": "topic_3303",
+      "count_2026_12_06": 4
+    },
+    {
+      "group": "domain",
+      "value": "Nutrition science",
+      "label": "Nutritional science",
+      "basis": "edam_exact_synonym",
+      "edam_id": "topic_3390",
+      "count_2026_12_06": 5
+    },
+    {
+      "group": "domain",
+      "value": "Cardiovascular medicine",
+      "label": "Cardiology",
+      "basis": "edam_exact_synonym",
+      "edam_id": "topic_3335",
+      "count_2026_12_06": 1
+    },
+    {
+      "group": "domain",
+      "value": "Computed tomography",
+      "label": "Tomography",
+      "basis": "edam_exact_synonym",
+      "edam_id": "topic_3452",
+      "count_2026_12_06": 1
+    },
+    {
+      "group": "domain",
+      "value": "Magnetic resonance imaging",
+      "label": "MRI",
+      "basis": "edam_exact_synonym",
+      "edam_id": "topic_3444",
+      "count_2026_12_06": 1
+    },
+    {
+      "group": "domain",
+      "value": "Epidemiology",
+      "label": "Public health and epidemiology",
+      "basis": "named_in_label",
+      "edam_id": "topic_3305",
+      "count_2026_12_06": 7,
+      "note": "EDAM narrow synonym of topic_3305, named in its label"
+    },
+    {
+      "group": "domain",
+      "value": "Public health",
+      "label": "Public health and epidemiology",
+      "basis": "named_in_label",
+      "edam_id": "topic_3305",
+      "count_2026_12_06": 1,
+      "note": "EDAM narrow synonym of topic_3305, named in its label"
+    },
+    {
+      "group": "domain",
+      "value": "Clinical studies",
+      "label": "Preclinical and clinical studies",
+      "basis": "named_in_label",
+      "edam_id": "topic_3379",
+      "count_2026_12_06": 3,
+      "note": "EDAM narrow synonym of topic_3379, named in its label"
+    },
+    {
+      "group": "domain",
+      "value": "Obstetrics",
+      "label": "Gynaecology and obstetrics",
+      "basis": "named_in_label",
+      "edam_id": "topic_3411",
+      "count_2026_12_06": 2,
+      "note": "EDAM narrow synonym, named in the label"
+    },
+    {
+      "group": "domain",
+      "value": "Gynecology",
+      "label": "Gynaecology and obstetrics",
+      "basis": "named_in_label",
+      "edam_id": "topic_3411",
+      "count_2026_12_06": 1,
+      "note": "US spelling of the label's 'Gynaecology'"
+    },
+    {
+      "group": "domain",
+      "value": "Urology",
+      "label": "Urology and nephrology",
+      "basis": "named_in_label",
+      "edam_id": "topic_3422",
+      "count_2026_12_06": 2,
+      "note": "EDAM narrow synonym, named in the label"
+    },
+    {
+      "group": "domain",
+      "value": "Nephrology",
+      "label": "Urology and nephrology",
+      "basis": "named_in_label",
+      "edam_id": "topic_3422",
+      "count_2026_12_06": 1,
+      "note": "EDAM narrow synonym, named in the label"
+    },
+    {
+      "group": "domain",
+      "value": "Allergy",
+      "label": "Allergy, clinical immunology and immunotherapeutics",
+      "basis": "named_in_label",
+      "edam_id": "topic_3400",
+      "count_2026_12_06": 1,
+      "note": "EDAM narrow synonym, named in the label"
+    },
+    {
+      "group": "domain",
+      "value": "Statistics",
+      "label": "Statistics and probability",
+      "basis": "named_in_label",
+      "edam_id": "topic_2269",
+      "count_2026_12_06": 2,
+      "note": "EDAM narrow synonym, named in the label"
+    },
+    {
+      "group": "domain",
+      "value": "Cheminformics",
+      "label": "Cheminformatics",
+      "basis": "spelling",
+      "edam_id": "topic_2258",
+      "count_2026_12_06": 4,
+      "note": "typo"
+    },
+    {
+      "group": "domain",
+      "value": "Hematology",
+      "label": "Haematology",
+      "basis": "spelling",
+      "edam_id": "topic_3408",
+      "count_2026_12_06": 2,
+      "note": "US spelling"
+    },
+    {
+      "group": "domain",
+      "value": "Omic",
+      "label": "Omics",
+      "basis": "spelling",
+      "edam_id": "topic_3391",
+      "count_2026_12_06": 1,
+      "note": "singular"
+    },
+    {
+      "group": "domain",
+      "value": "Ontologies and terminology",
+      "label": "Ontology and terminology",
+      "basis": "spelling",
+      "edam_id": "topic_0089",
+      "count_2026_12_06": 1,
+      "note": "plural"
+    },
+    {
+      "group": "domain",
+      "value": "Functional regulatory and non-coding RNA",
+      "label": "Functional, regulatory and non-coding RNA",
+      "basis": "spelling",
+      "edam_id": "topic_0659",
+      "count_2026_12_06": 1,
+      "note": "missing comma"
+    },
+    {
+      "group": "domain",
+      "value": "Protein folding stability and design",
+      "label": "Protein folding, stability and design",
+      "basis": "spelling",
+      "edam_id": "topic_0130",
+      "count_2026_12_06": 1,
+      "note": "missing comma"
+    },
+    {
+      "group": "domain",
+      "value": "Nucleic acids sites, features and motifs",
+      "label": "Nucleic acid sites, features and motifs",
+      "basis": "spelling",
+      "edam_id": "topic_3511",
+      "count_2026_12_06": 1,
+      "note": "plural"
+    },
+    {
+      "group": "modelling",
+      "value": "semisupervised",
+      "label": "semi-supervised",
+      "basis": "spelling",
+      "count_2026_12_06": 4,
+      "note": "missing hyphen"
+    },
+    {
+      "group": "modelling",
+      "value": "unsupervised learning",
+      "label": "unsupervised",
+      "basis": "spelling",
+      "count_2026_12_06": 1,
+      "note": "the paradigm with 'learning' appended"
+    }
+  ]
+}
