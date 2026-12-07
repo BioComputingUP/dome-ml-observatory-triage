@@ -36,6 +36,7 @@ VPN and `moros_pipeline/.env`, and the sibling dome-ml-observatory checkout for 
     python3 scripts/zenodo_archive.py --dry-run --limit 1000     # export + sidecar locally, no Zenodo writes
     python3 scripts/zenodo_archive.py --no-publish               # full run, stop at an unpublished draft
     python3 scripts/zenodo_archive.py --publish-draft <id>       # ...then publish it once checked
+    python3 scripts/zenodo_archive.py --publish-draft <id> --embargo-until 2027-01-06  # ...setting its access first
     python3 scripts/zenodo_archive.py                            # full run, publish
     python3 scripts/zenodo_archive.py --embargo-until 2026-10-25 # first real version: files open on that date
 """
@@ -363,16 +364,25 @@ def description(fig: dict, schema_file: str, totals_file: str | None = None, voc
     )
 
 
+# Read back from a deposition but never sent with new metadata: the DOI fields belong to the version
+# Zenodo reserves, and access is set explicitly each time.
+ACCESS_AND_DOI_KEYS = ("doi", "prereserve_doi", "access_right", "embargo_date", "access_conditions")
+
+
+def writable(metadata: dict) -> dict:
+    """A deposition's metadata as it can be sent back: without ACCESS_AND_DOI_KEYS, and without the
+    `"affiliation": null` the API reads creators back with but refuses when sent."""
+    out = {k: v for k, v in metadata.items() if k not in ACCESS_AND_DOI_KEYS}
+    out["creators"] = [{k: v for k, v in c.items() if v is not None} for c in out.get("creators") or []]
+    return out
+
+
 def version_metadata(current: dict, fig: dict, access: dict, schema_file: str,
                      totals_file: str | None = None, vocab_files: int = 0) -> dict:
     """The draft's metadata with only what a release changes: the version, date, description,
     access and the links back. Creators, licence, title and anything added by hand on Zenodo stay
     as they are."""
-    metadata = {k: v for k, v in current.items()
-                if k not in ("doi", "prereserve_doi", "access_right", "embargo_date", "access_conditions")}
-    # The API reads creators back with `"affiliation": null`, and refuses a null it was sent.
-    metadata["creators"] = [{k: v for k, v in c.items() if v is not None}
-                            for c in metadata.get("creators") or []]
+    metadata = writable(current)
     related = [r for r in metadata.get("related_identifiers") or []
                if r.get("identifier") not in (OBSERVATORY, f"{OBSERVATORY}/api/export")]
     metadata.update({
@@ -396,17 +406,27 @@ def version_metadata(current: dict, fig: dict, access: dict, schema_file: str,
 # -- the run --------------------------------------------------------------------------------------
 
 
-def publish_draft(zen: Zenodo, draft_id: int, concept: str) -> None:
-    """Publishes a draft a `--no-publish` run left for inspection, without exporting again."""
+def publish_draft(zen: Zenodo, draft_id: int, concept: str, access: dict | None = None) -> None:
+    """Publishes a draft a `--no-publish` run left for inspection, without exporting again. With
+    `access` (from `--embargo-until` or `--open`) the draft's access is set first and read back, so
+    a version can never go out open when an embargo was asked for."""
     draft = zen.deposition(draft_id)
     if draft.get("submitted") or str(draft.get("conceptrecid")) != str(concept):
         raise SystemExit(f"{draft_id} is not an unpublished version draft of concept {concept}")
     names = {f.get("filename") for f in draft.get("files") or []}
     if SIDECAR not in names or not any(n.endswith(".jsonl.gz") for n in names):
         raise SystemExit(f"draft {draft_id} holds {sorted(names)} -- not an archive run's upload")
+    if access:
+        zen.set_metadata(draft, {**writable(draft["metadata"]), **access})
+        draft = zen.deposition(draft_id)
+        got = {k: draft["metadata"].get(k) for k in access}
+        if got != access:
+            raise SystemExit(f"draft {draft_id} reads back {got} after asking for {access} -- not published")
     published = zen.publish(draft)
+    meta = published.get("metadata") or {}
     print(f"zenodo_archive: published version {published['id']} -- DOI {published.get('doi')}, "
-          f"concept DOI {published.get('conceptdoi')}")
+          f"concept DOI {published.get('conceptdoi')}, access {meta.get('access_right')}"
+          + (f" until {meta['embargo_date']}" if meta.get("embargo_date") else ""))
 
 
 def run(args: argparse.Namespace) -> None:
@@ -415,7 +435,8 @@ def run(args: argparse.Namespace) -> None:
     base = zen.deposition(args.record_id)  # fails in seconds on a bad token, not after the export
     concept = base["conceptrecid"]
     if args.publish_draft:
-        publish_draft(zen, args.publish_draft, concept)
+        explicit = access_fields({}, args.embargo_until, args.open, today) if (args.embargo_until or args.open) else None
+        publish_draft(zen, args.publish_draft, concept, explicit)
         return
     latest = zen.latest_published(concept) if base.get("submitted") else base
     sidecar = zen.read_sidecar(latest) if latest.get("submitted") else None
@@ -532,8 +553,10 @@ def main() -> None:
     parser.add_argument("--force", action="store_true", help="Archive even when nothing changed since the latest version.")
     parser.add_argument("--limit", type=int, default=None, help="Export only the first N documents (with --dry-run).")
     parser.add_argument("--embargo-until", type=date.fromisoformat, default=None,
-                        help="Publish with the files embargoed until this date (YYYY-MM-DD).")
-    parser.add_argument("--open", action="store_true", help="Publish with the files open now.")
+                        help="Publish with the files embargoed until this date (YYYY-MM-DD); with "
+                             "--publish-draft, set on the draft first.")
+    parser.add_argument("--open", action="store_true",
+                        help="Publish with the files open now; with --publish-draft, set on the draft first.")
     parser.add_argument("--publish-draft", type=int, default=None, metavar="ID",
                         help="Publish the draft a --no-publish run left, once it has been checked.")
     parser.add_argument("--record-id", type=int, default=BASE_RECORD_ID)

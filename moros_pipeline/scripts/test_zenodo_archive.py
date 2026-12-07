@@ -53,6 +53,58 @@ def test_open_stays_open():
     assert za.access_fields({"access_right": "open"}, None, False, TODAY) == {"access_right": "open"}
 
 
+class _Drafts:
+    """A Zenodo holding one unpublished version draft, recording what was sent to it."""
+
+    def __init__(self, keeps_access=True):
+        self.keeps_access = keeps_access
+        self.sent, self.published = [], False
+        self.draft = {"id": 24908983, "submitted": False, "conceptrecid": "22259905",
+                      "files": [{"filename": "archive-metadata.json"}, {"filename": "corpus.jsonl.gz"}],
+                      "metadata": {"title": "DOME Observatory", "access_right": "open",
+                                   "doi": "10.5281/zenodo.24908983",
+                                   "prereserve_doi": {"doi": "10.5281/zenodo.24908983", "recid": 24908983},
+                                   "creators": [{"name": "A", "affiliation": None, "orcid": "0000"}]}}
+
+    def deposition(self, _id):
+        return self.draft
+
+    def set_metadata(self, _draft, metadata):
+        self.sent.append(metadata)
+        if self.keeps_access:
+            self.draft = {**self.draft, "metadata": {**self.draft["metadata"], **metadata}}
+
+    def publish(self, draft):
+        self.published = True
+        return {"id": draft["id"], "doi": "10.5281/zenodo.24908983", "metadata": draft["metadata"]}
+
+
+EMBARGO = {"access_right": "embargoed", "embargo_date": "2027-01-06"}
+
+
+def test_publishing_a_draft_with_an_embargo_sets_it_first_and_reads_it_back(capsys):
+    zen = _Drafts()
+    za.publish_draft(zen, 24908983, "22259905", EMBARGO)
+    sent = zen.sent[0]
+    assert sent["access_right"] == "embargoed" and sent["embargo_date"] == "2027-01-06"
+    assert "doi" not in sent and "prereserve_doi" not in sent
+    assert sent["creators"] == [{"name": "A", "orcid": "0000"}]  # the API refuses a null it was sent
+    assert zen.published and "embargoed until 2027-01-06" in capsys.readouterr().out
+
+
+def test_a_draft_that_does_not_take_the_embargo_is_not_published():
+    zen = _Drafts(keeps_access=False)
+    with pytest.raises(SystemExit, match="not published"):
+        za.publish_draft(zen, 24908983, "22259905", EMBARGO)
+    assert not zen.published
+
+
+def test_publishing_a_draft_without_access_flags_leaves_its_metadata_alone():
+    zen = _Drafts()
+    za.publish_draft(zen, 24908983, "22259905")
+    assert zen.sent == [] and zen.published
+
+
 # -- the change check ------------------------------------------------------------------------------
 
 

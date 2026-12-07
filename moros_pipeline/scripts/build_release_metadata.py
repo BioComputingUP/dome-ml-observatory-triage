@@ -25,7 +25,8 @@ A published month is immutable, like a schema release: an existing month is refu
 
 `--zenodo-doi` names the month's archived version (scripts/zenodo_archive.py publishes it), which
 is why this runs AFTER the archive in the refresh cycle: the version DOI does not exist before. The
-published Zenodo record is read (public, no token) and refused unless it is a version of the
+published Zenodo record is read (with ZENODO_TOKEN when it is set, which is what reads a version still
+under embargo; publicly otherwise) and refused unless it is a version of the
 Observatory's record whose own `archive-metadata.json` reports the same record count and schema
 version as the report. The release then carries the DOI and a second distribution, the archived
 file. Without the flag the release names no DOI and is identified by its landing page, as the
@@ -177,6 +178,20 @@ def enrichment_provenance(facts: dict[str, Any], hashes: dict[str, Any], schema_
     return used
 
 
+def zenodo_token() -> str | None:
+    """ZENODO_TOKEN from the environment, else the root `.env`, else None. An embargoed version's
+    file list and sidecar are hidden from anonymous reads, and a release may be built before its
+    archive's embargo ends; the owner's token reads through it."""
+    token = os.environ.get("ZENODO_TOKEN", "")
+    env = REPO / ".env"
+    if not token and env.exists():
+        for line in env.read_text(encoding="utf-8").splitlines():
+            key, _, value = line.strip().partition("=")
+            if key.strip() == "ZENODO_TOKEN":
+                token = value.strip()
+    return token or None
+
+
 def read_zenodo_version(doi: str, facts: dict[str, Any], schema_version: str,
                         fetch=None) -> dict[str, Any]:
     """The published Zenodo version a release names: its DOI, date and corpus file. Refused unless
@@ -189,8 +204,13 @@ def read_zenodo_version(doi: str, facts: dict[str, Any], schema_version: str,
     if doi == ZENODO_CONCEPT_DOI:
         raise SystemExit(f"{doi} is the record's all-versions DOI -- name the version this release archives")
     if fetch is None:
+        headers = {"User-Agent": "dome-observatory-release-metadata"}
+        token = zenodo_token()
+        if token:
+            headers["Authorization"] = f"Bearer {token}"  # a header, never the URL, so it cannot be logged
+
         def fetch(url: str) -> Any:
-            request = urllib.request.Request(url, headers={"User-Agent": "dome-observatory-release-metadata"})
+            request = urllib.request.Request(url, headers=headers)
             with urllib.request.urlopen(request, timeout=60) as response:
                 return json.loads(response.read())
     record_id = match.group(1)

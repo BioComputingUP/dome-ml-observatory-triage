@@ -133,6 +133,33 @@ def test_a_zenodo_version_that_is_not_this_corpus_is_refused(doi, fetch, message
         brm.read_zenodo_version(doi, REPORT["facts"], "1.6.0", fetch=fetch)
 
 
+def test_zenodo_is_read_with_the_token_when_one_is_set(monkeypatch):
+    seen = []
+
+    class _Response:
+        def __init__(self, body):
+            self.body = body
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            return json.dumps(self.body).encode()
+
+    def urlopen(request, timeout):
+        seen.append(request)
+        return _Response(_zenodo_fetch()(request.full_url))
+
+    monkeypatch.setattr(brm, "zenodo_token", lambda: "secret")
+    monkeypatch.setattr(brm.urllib.request, "urlopen", urlopen)
+    brm.read_zenodo_version("10.5281/zenodo.30000001", REPORT["facts"], "1.6.0")
+    assert seen and all(r.get_header("Authorization") == "Bearer secret" for r in seen)
+    assert all("secret" not in r.full_url for r in seen)
+
+
 E3 = {**HASHES, "enrichment_e2": {"prompt_version": "e2", "vocab_sha256": "c3196ff7"},
       "enrichment_e3": {"prompt_version": "e3", "vocab_sha256": "3b9d119d"}, "model_id": "a-string-not-a-section"}
 
