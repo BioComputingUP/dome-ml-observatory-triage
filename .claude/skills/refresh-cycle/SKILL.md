@@ -113,8 +113,10 @@ every paid or writing step still stops for a yes.
    Before asking, read one record of the exported file and compare it with the API's answer for
    the same id (`/api/records/<id>`): the archive must hold what the API serves and nothing else
    (`WITHHELD_FIELDS`; AGENTS.md has the case).
-   → **Ask:** publish that version (a published version is permanent)? Then
-   `--publish-draft <id>`. A record still `restricted` refuses until `--embargo-until` or `--open`
+   → **Ask:** publish that version (a published version is permanent), and with its files open or
+   under an embargo? The draft inherits the latest version's access, and a lapsed embargo is open.
+   Then `--publish-draft <id>`, with `--embargo-until YYYY-MM-DD` (or `--open`) to set the access
+   first; it is read back before publishing. A record still `restricted` refuses until one of them
    says what its files should be. Report the new version's DOI.
    Then the **release metadata**, which names that DOI and so comes after it:
    `python3 moros_pipeline/scripts/build_release_metadata.py --zenodo-doi <version DOI>` (dry run),
