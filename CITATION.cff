@@ -5,8 +5,18 @@ authors:
     given-names: Gavin
     orcid: "https://orcid.org/0000-0001-5166-8551"
 title: "DOME ML Observatory Triage"
-version: 0.1.0
-date-released: 2026-09-07
+version: 1.0.0
+date-released: 2026-12-07
 url: "https://observatory.dome-ml.org/"
 repository-code: "https://github.com/BioComputingUP/dome-ml-observatory-triage"
 license: MIT
+references:
+  - type: dataset
+    title: "DOME Observatory"
+    authors:
+      - family-names: Farrell
+        given-names: Gavin
+        orcid: "https://orcid.org/0000-0001-5166-8551"
+    doi: 10.5281/zenodo.22259905
+    url: "https://doi.org/10.5281/zenodo.22259905"
+    notes: "The corpus, archived on Zenodo; this DOI always resolves to the latest version."
